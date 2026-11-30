@@ -116,10 +116,8 @@ class HeroImageFormatter extends ResponsiveImageFormatter implements ContainerFa
       if ($entity instanceof SubpageNodeInterface && $parent_image = $entity->getParentBaseNode()?->getImage()) {
         return $parent_image->view($build_settings);
       }
-      elseif ($parent_image = $this->getParentImage($entity)) {
-        return $parent_image->view($build_settings);
-      }
-      return;
+      $parent_image = $this->getParentImage($entity);
+      return $parent_image !== NULL ? $parent_image->view($build_settings) : [];
     }
 
     $image_properties = $this->heroImageManager->getImageProperties($items, $this);
