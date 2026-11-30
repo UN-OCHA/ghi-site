@@ -1,0 +1,15 @@
+ghi_sections.add_plan_section:
+  route_name: ghi_sections.wizard.plan
+  title: 'Add plan section'
+  weight: 0
+  appears_on:
+    - system.admin_content
+    - view.content.page_sections
+
+ghi_sections.add_country_section:
+  route_name: ghi_sections.wizard.country
+  title: 'Add country section'
+  weight: 1
+  appears_on:
+    - system.admin_content
+    - view.content.page_sections

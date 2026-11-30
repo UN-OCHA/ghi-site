@@ -18,6 +18,14 @@ use Drupal\layout_builder\SectionStorageInterface;
 use Drupal\node\NodeInterface;
 
 /**
+ * Implements hook_menu_local_actions_alter().
+ */
+function ghi_sections_menu_local_actions_alter(array &$local_actions): void {
+  // The Section listing has separate Plan and Country creation actions.
+  unset($local_actions['node.add_page']);
+}
+
+/**
  * Implements hook_entity_bundle_info_alter().
  */
 function ghi_sections_entity_bundle_info_alter(array &$bundles) {

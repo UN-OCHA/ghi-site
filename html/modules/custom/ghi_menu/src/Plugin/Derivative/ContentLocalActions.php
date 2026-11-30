@@ -73,6 +73,10 @@ class ContentLocalActions extends DeriverBase implements ContainerDeriverInterfa
         continue;
       }
       $node_type_id = reset($options['filters']['type_1']['value']);
+      if ($node_type_id === 'section') {
+        // The Section module provides its own type-specific creation actions.
+        continue;
+      }
       /** @var \Drupal\node\NodeTypeInterface $node_type */
       $node_type = $this->entityTypeManager->getStorage('node_type')->load($node_type_id);
       if (!$node_type) {

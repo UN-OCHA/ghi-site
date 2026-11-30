@@ -2,6 +2,9 @@
 
 namespace Drupal\Tests\ghi_sections\Functional;
 
+use Drupal\Component\Serialization\Yaml;
+use Drupal\Core\Entity\Element\EntityAutocomplete;
+use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\field\Traits\EntityReferenceFieldCreationTrait;
 use Drupal\Tests\ghi_base_objects\Traits\BaseObjectTestTrait;
@@ -9,6 +12,7 @@ use Drupal\Tests\ghi_base_objects\Traits\FieldTestTrait;
 use Drupal\Tests\taxonomy\Traits\TaxonomyTestTrait;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
+use Drupal\views\Entity\View;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -55,13 +59,268 @@ class WizardTest extends BrowserTestBase {
    * Tests the section wizard page.
    */
   public function testSectionWizard() {
-    $this->drupalGet('/node/add/section');
+    $this->drupalGet('/node/add/section/plan');
     $this->assertSession()->statusCodeEquals(200);
     $this->assertSession()->pageTextNotContains('No base objects available to create a section.');
     $this->assertSession()->pageTextNotContains('No teams found. You must import teams before sections can be created.');
-    $this->assertSession()->pageTextContains('Create Section');
-    $this->assertSession()->fieldExists('Section type');
+    $this->assertSession()->pageTextContains('Create plan section');
+    $this->assertSession()->fieldExists('Plan');
+    $this->assertSession()->fieldNotExists('Section type');
+    $this->assertSession()->fieldNotExists('Year');
     $this->assertSession()->buttonExists('Next');
+  }
+
+  /**
+   * Tests Plan autocomplete integration and acceptance of a selected Plan.
+   */
+  public function testPlanSelector(): void {
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Response Plan', 'field_year' => 2027]);
+    $country = $this->createBaseObject(['type' => 'country', 'name' => 'Country']);
+    $this->drupalGet('/node/add/section');
+    $autocomplete_path = $this->assertSession()->fieldExists('Plan')->getAttribute('data-autocomplete-path');
+    $this->assertStringContainsString('/entity_reference_autocomplete/base_object/views/', $autocomplete_path);
+
+    $this->drupalGet($autocomplete_path, ['query' => ['q' => '2027']]);
+    $this->assertSession()->statusCodeEquals(200);
+    $matches = json_decode($this->getSession()->getPage()->getContent(), TRUE, 512, JSON_THROW_ON_ERROR);
+    $this->assertCount(1, $matches);
+    $this->assertSame($plan->id(), EntityAutocomplete::extractEntityIdFromAutocompleteInput($matches[0]['value']));
+    $this->drupalGet('/node/add/section');
+    $this->submitForm(['base_object' => $matches[0]['value']], 'Next');
+    $this->assertSession()->fieldExists('Tags');
+    $this->assertSession()->pageTextNotContains('does not exist');
+
+    // A forged reference must still be rejected by the View's Plan filter.
+    $this->drupalGet('/node/add/section');
+    $this->submitForm(['base_object' => $country->label() . ' (' . $country->id() . ')'], 'Next');
+    $this->assertSession()->pageTextContains('does not exist');
+  }
+
+  /**
+   * Tests completing the shortened Plan workflow and saving its references.
+   */
+  public function testCreatePlanSection(): void {
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Response Plan', 'field_year' => 2027]);
+    $tag = Term::create(['vid' => 'tags', 'name' => 'Response']);
+    $tag->save();
+    $teams = $this->container->get('entity_type.manager')->getStorage('taxonomy_term')->loadByProperties(['vid' => 'team']);
+    $team = reset($teams);
+    $user_team = Term::create(['vid' => 'team', 'name' => 'User team']);
+    $user_team->save();
+    $this->loggedInUser->set('field_team', $user_team->id())->save();
+
+    $this->drupalGet('/node/add/section/plan');
+    $this->submitForm(['base_object' => $plan->label() . ' (' . $plan->id() . ')'], 'Next');
+    $this->submitForm(['tags' => json_encode([['value' => $tag->id(), 'entity_id' => $tag->id()]])], 'Next');
+    $this->assertSession()->fieldExists('Team');
+    $this->assertSession()->fieldValueEquals('Team', $user_team->id());
+    $this->submitForm([], 'Next');
+    $this->submitForm([], 'Back');
+    $this->assertSession()->fieldValueEquals('Team', $user_team->id());
+
+    // An explicit choice must survive navigation and take precedence on save.
+    $this->submitForm(['team' => $team->id()], 'Next');
+    $this->submitForm([], 'Back');
+    $this->assertSession()->fieldValueEquals('Team', $team->id());
+    $this->submitForm([], 'Next');
+    $this->assertSession()->fieldValueEquals('Title', $plan->label());
+
+    $this->submitForm(['title' => 'New Plan Section'], 'Create section');
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->pageTextContains('Created Section for New Plan Section');
+    $sections = $this->container->get('entity_type.manager')->getStorage('node')->loadByProperties([
+      'type' => 'section',
+      'field_base_object' => $plan->id(),
+    ]);
+    $this->assertCount(1, $sections);
+    $section = reset($sections);
+    $this->assertSame('New Plan Section', $section->getTitle());
+    $this->assertEquals($team->id(), $section->get('field_team')->target_id);
+    $this->assertEquals($tag->id(), $section->get('field_tags')->target_id);
+    $this->assertFalse($section->isPublished());
+  }
+
+  /**
+   * Tests existing name matches, deferred creation, and Back/Next navigation.
+   */
+  public function testCreateSectionTags(): void {
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $existing = Term::create(['vid' => 'tags', 'name' => 'Existing tag']);
+    $existing->save();
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Response Plan', 'field_year' => 2027]);
+    $input = json_encode([
+      ['value' => 'Existing tag', 'label' => 'Existing tag'],
+      ['value' => 'New section tag', 'label' => 'New section tag'],
+      ['value' => 'Concurrent tag', 'label' => 'Concurrent tag'],
+    ]);
+
+    $this->drupalGet('/node/add/section/plan');
+    $this->submitForm(['base_object' => $plan->label() . ' (' . $plan->id() . ')'], 'Next');
+    $this->assertSession()->elementExists('css', 'input[name="tags"].active-tags--auto-create');
+    $this->submitForm(['tags' => $input], 'Next');
+    $this->assertSession()->fieldExists('Team');
+    $this->assertSame([], $storage->loadByProperties(['vid' => 'tags', 'name' => 'New section tag']));
+    $this->assertSame([], $storage->loadByProperties(['vid' => 'tags', 'name' => 'Concurrent tag']));
+
+    $this->submitForm([], 'Back');
+    $this->assertSession()->fieldValueEquals('Tags', $input);
+    $this->submitForm([], 'Next');
+    // Another editor or an import can create a matching tag during the wizard.
+    $concurrent = Term::create(['vid' => 'tags', 'name' => 'Concurrent tag']);
+    $concurrent->save();
+    $this->submitForm([], 'Next');
+    $this->submitForm(['title' => 'Section with new tags'], 'Create section');
+    $this->assertSession()->pageTextContains('Created Section for Section with new tags');
+
+    $new_tags = $storage->loadByProperties(['vid' => 'tags', 'name' => 'New section tag']);
+    $this->assertCount(1, $new_tags);
+    $new_tag = reset($new_tags);
+    $this->assertCount(1, $storage->loadByProperties(['vid' => 'tags', 'name' => 'Existing tag']));
+    $this->assertCount(1, $storage->loadByProperties(['vid' => 'tags', 'name' => 'Concurrent tag']));
+    $sections = $this->container->get('entity_type.manager')->getStorage('node')->loadByProperties([
+      'type' => 'section',
+      'field_base_object' => $plan->id(),
+    ]);
+    $this->assertCount(1, $sections);
+    $section = reset($sections);
+    $this->assertEquals([$existing->id(), $new_tag->id(), $concurrent->id()], array_column($section->get('field_tags')->getValue(), 'target_id'));
+  }
+
+  /**
+   * Tests rejecting malformed input, invalid references, and invalid new names.
+   */
+  public function testInvalidSectionTags(): void {
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Response Plan', 'field_year' => 2027]);
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $teams = $storage->loadByProperties(['vid' => 'team']);
+    $team = reset($teams);
+    $this->drupalGet('/node/add/section/plan');
+    $this->submitForm(['base_object' => $plan->label() . ' (' . $plan->id() . ')'], 'Next');
+
+    $inputs = [
+      '{',
+      '[1]',
+      '[]',
+      json_encode([['value' => ['invalid']]]),
+      json_encode([['value' => '   ']]),
+      json_encode([['entity_id' => 99999999]]),
+      json_encode([['entity_id' => $team->id()]]),
+      json_encode([['value' => str_repeat('a', 256)]]),
+    ];
+    foreach ($inputs as $input) {
+      $this->submitForm(['tags' => $input], 'Next');
+      $this->assertSession()->statusCodeEquals(200);
+      $this->assertSession()->elementExists('css', '[role="alert"]');
+      $this->assertSession()->fieldNotExists('Team');
+      $this->assertSession()->fieldExists('Tags');
+    }
+    $this->assertSame([], $storage->loadByProperties(['vid' => 'tags']));
+  }
+
+  /**
+   * Tests the Global team fallback for users without an assigned team.
+   */
+  public function testGlobalTeamDefault(): void {
+    $teams = $this->container->get('entity_type.manager')->getStorage('taxonomy_term')->loadByProperties([
+      'vid' => 'team',
+      'name' => 'Global team',
+    ]);
+    $global_team = reset($teams);
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Response Plan', 'field_year' => 2027]);
+    $tag = Term::create(['vid' => 'tags', 'name' => 'Response']);
+    $tag->save();
+
+    $this->drupalGet('/node/add/section/plan');
+    $this->submitForm(['base_object' => $plan->label() . ' (' . $plan->id() . ')'], 'Next');
+    $this->submitForm(['tags' => json_encode([['value' => $tag->id(), 'entity_id' => $tag->id()]])], 'Next');
+    $this->assertSession()->fieldValueEquals('Team', $global_team->id());
+    $this->submitForm([], 'Next');
+    $this->submitForm([], 'Back');
+    $this->assertSession()->fieldValueEquals('Team', $global_team->id());
+
+    // Leave a required choice when the Global team term is missing.
+    $global_team->delete();
+    $this->drupalGet('/node/add/section/plan');
+    $this->submitForm(['base_object' => $plan->label() . ' (' . $plan->id() . ')'], 'Next');
+    $this->submitForm(['tags' => json_encode([['value' => $tag->id(), 'entity_id' => $tag->id()]])], 'Next');
+    $this->assertSession()->fieldValueEquals('Team', '');
+  }
+
+  /**
+   * Tests that a Plan remains reserved even by an unpublished Section.
+   */
+  public function testExistingSection(): void {
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Reserved Plan', 'field_year' => 2027]);
+    $this->drupalCreateNode([
+      'type' => 'section',
+      'title' => 'Existing Section',
+      'status' => FALSE,
+      'field_base_object' => $plan->id(),
+    ]);
+    $this->drupalGet('/node/add/section');
+    $autocomplete_path = $this->assertSession()->fieldExists('Plan')->getAttribute('data-autocomplete-path');
+    $this->drupalGet($autocomplete_path, ['query' => ['q' => 'Reserved']]);
+    $matches = json_decode($this->getSession()->getPage()->getContent(), TRUE, 512, JSON_THROW_ON_ERROR);
+    $this->assertSame([], $matches);
+    $this->drupalGet('/node/add/section');
+    $this->submitForm(['base_object' => $plan->label() . ' (' . $plan->id() . ')'], 'Next');
+    $this->assertSession()->pageTextContains('does not exist');
+  }
+
+  /**
+   * Tests direct country selection, year selection, and duplicate protection.
+   */
+  public function testCountrySelector(): void {
+    $user_team = Term::create(['vid' => 'team', 'name' => 'User country team']);
+    $user_team->save();
+    $this->loggedInUser->set('field_team', $user_team->id())->save();
+    $country = $this->createBaseObject(['type' => 'country', 'name' => 'Alpha']);
+    $this->createBaseObject(['type' => 'country', 'name' => 'Zambia']);
+    $this->drupalCreateNode([
+      'type' => 'section',
+      'title' => 'Existing Country Section',
+      'status' => FALSE,
+      'field_base_object' => $country->id(),
+      'field_year' => 2026,
+    ]);
+    $this->drupalGet('/node/add/section/country');
+    $this->assertSession()->pageTextContains('Create country section');
+    $this->assertSession()->fieldNotExists('Section type');
+    $autocomplete_path = $this->assertSession()->fieldExists('Country')->getAttribute('data-autocomplete-path');
+    $this->drupalGet($autocomplete_path, ['query' => ['q' => 'a']]);
+    $matches = json_decode($this->getSession()->getPage()->getContent(), TRUE, 512, JSON_THROW_ON_ERROR);
+    $this->assertSame(['Alpha', 'Zambia'], array_column($matches, 'label'));
+
+    $this->drupalGet('/node/add/section/country');
+    $this->submitForm(['base_object' => $matches[0]['value']], 'Next');
+    $this->assertSession()->fieldExists('Year');
+    $this->assertSession()->fieldNotExists('Tags');
+    $this->submitForm(['year' => '2026'], 'Next');
+    $this->assertSession()->pageTextContains('already exists');
+    $this->submitForm(['year' => '2027'], 'Next');
+    $this->assertSession()->fieldExists('Tags');
+    $this->submitForm([], 'Back');
+    $this->assertSession()->fieldExists('Year');
+    $this->submitForm(['year' => '2027'], 'Next');
+    $tag = Term::create(['vid' => 'tags', 'name' => 'Country response']);
+    $tag->save();
+    $this->submitForm(['tags' => json_encode([['value' => $tag->id(), 'entity_id' => $tag->id()]])], 'Next');
+    $this->assertSession()->fieldValueEquals('Team', $user_team->id());
+  }
+
+  /**
+   * Tests that the listing offers exactly the two Section creation actions.
+   */
+  public function testCreationActions(): void {
+    $definitions = $this->container->get('plugin.manager.menu.local_action')->getDefinitions();
+    $this->assertArrayNotHasKey('node.add_page', $definitions);
+    foreach (['plan', 'country'] as $type) {
+      $action = $definitions['ghi_sections.add_' . $type . '_section'];
+      $this->assertSame('Add ' . $type . ' section', (string) $action['title']);
+      $this->assertSame('ghi_sections.wizard.' . $type, $action['route_name']);
+      $this->assertContains('system.admin_content', $action['appears_on']);
+      $this->assertContains('view.content.page_sections', $action['appears_on']);
+    }
   }
 
   /**
@@ -72,16 +331,21 @@ class WizardTest extends BrowserTestBase {
       'id' => 'plan',
       'label' => 'Plan',
       'field_year' => 'Year',
+      'field_short_name' => ['type' => 'string', 'label' => 'Short name'],
     ]);
+    $this->createBaseObjectType(['id' => 'country', 'label' => 'Country']);
+    $this->createEntityReferenceField('base_object', 'plan', 'field_country', 'Countries', 'base_object', 'default', ['target_bundles' => ['country']]);
     $this->drupalCreateContentType([
       'type' => 'section',
       'name' => 'Section',
     ]);
 
     $handler_settings = [
-      'target_bundles' => ['plan'],
+      'target_bundles' => ['plan', 'country'],
     ];
     $this->createEntityReferenceField('node', 'section', 'field_base_object', 'Base object', 'base_object', 'default', $handler_settings);
+    $this->createField('node', 'section', 'integer', 'field_year', 'Year');
+    View::create(Yaml::decode(file_get_contents(DRUPAL_ROOT . '/../config/views.view.plan_autocomplete.yml')))->save();
 
     // Create team vocabulary and fields.
     Vocabulary::create([
@@ -94,10 +358,12 @@ class WizardTest extends BrowserTestBase {
       ],
     ];
     $this->createEntityReferenceField('node', 'section', 'field_team', 'Team', 'taxonomy_term', 'default', $handler_settings);
+    $this->createEntityReferenceField('user', 'user', 'field_team', 'Team', 'taxonomy_term', 'default', $handler_settings);
     Term::create([
       'name' => $this->randomMachineName(),
       'vid' => 'team',
     ])->save();
+    Term::create(['name' => 'Global team', 'vid' => 'team'])->save();
 
     // Setup vocabulary.
     Vocabulary::create([
@@ -108,8 +374,16 @@ class WizardTest extends BrowserTestBase {
       'target_bundles' => [
         'tags' => 'tags',
       ],
+      'auto_create' => TRUE,
     ];
-    $this->createEntityReferenceField('node', 'section', 'field_tags', 'Tags', 'taxonomy_term', 'default', $handler_settings);
+    $this->createEntityReferenceField('node', 'section', 'field_tags', 'Tags', 'taxonomy_term', 'default', $handler_settings, FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED);
+    $display = $this->container->get('entity_display.repository')->getFormDisplay('node', 'section');
+    $display->setComponent('field_tags', ['type' => 'entity_reference_autocomplete_active_tags']);
+    $components = $display->getComponents();
+    // Active Tags declares this unused default under a different schema key.
+    // Omit it from the stored fixture; the widget restores defaults at runtime.
+    unset($components['field_tags']['settings']['limit_tag_message']);
+    $display->set('content', $components)->save();
   }
 
 }
