@@ -285,12 +285,12 @@ class ImportManagerTest extends KernelTestBase {
   }
 
   /**
-   * Provides pure, customized and pre-existing article layouts.
+   * Provides customized and pre-existing article layouts.
    */
   public static function paragraphOrderReviewProvider(): array {
     return [
-      'CM paragraphs only' => [FALSE, FALSE],
       'custom HA blocks' => [TRUE, FALSE],
+      'source paragraphs without a baseline' => [FALSE, TRUE],
       'existing page without a baseline' => [TRUE, TRUE],
     ];
   }
@@ -300,12 +300,8 @@ class ImportManagerTest extends KernelTestBase {
    */
   #[DataProvider('paragraphOrderReviewProvider')]
   public function testParagraphOrderChangesNeedReview(bool $customized, bool $legacy): void {
-    $this->createField('node', self::ARTICLE_BUNDLE, 'boolean', ContentReviewInterface::NEEDS_REVIEW_FIELD, 'Needs review');
-    $this->container->get('entity_display.repository')->getViewDisplay('node', self::ARTICLE_BUNDLE)
-      ->enableLayoutBuilder()->setOverridable()->save();
     $manager = $this->container->get('ghi_content.import');
-    $node = Article::create(['type' => self::ARTICLE_BUNDLE, 'title' => 'Article', 'uid' => 0]);
-    $manager->importArticleParagraphs($node, $this->createRemoteArticleWithParagraphOrder([1, 2, 3]));
+    $node = $this->createArticleWithSourceParagraphs();
     $this->assertFalse($node->needsReview(), 'An initial import does not require review.');
     $section = $manager->getNodeSections($node)[0];
     if ($customized) {
@@ -375,12 +371,8 @@ class ImportManagerTest extends KernelTestBase {
    */
   #[DataProvider('sourceAndLocalParagraphOrderProvider')]
   public function testOnlyUnappliedSourceMovesNeedReview(array $local_order, array $source_order, bool $needs_review): void {
-    $this->createField('node', self::ARTICLE_BUNDLE, 'boolean', ContentReviewInterface::NEEDS_REVIEW_FIELD, 'Needs review');
-    $this->container->get('entity_display.repository')->getViewDisplay('node', self::ARTICLE_BUNDLE)
-      ->enableLayoutBuilder()->setOverridable()->save();
     $manager = $this->container->get('ghi_content.import');
-    $node = Article::create(['type' => self::ARTICLE_BUNDLE, 'title' => 'Article', 'uid' => 0]);
-    $manager->importArticleParagraphs($node, $this->createRemoteArticleWithParagraphOrder([1, 2, 3, 4]));
+    $node = $this->createArticleWithSourceParagraphs([1, 2, 3, 4]);
     $section = $manager->getNodeSections($node)[0];
     foreach ($section->getComponents() as $component) {
       if ($component->getPluginId() !== 'paragraph') {
@@ -394,6 +386,172 @@ class ImportManagerTest extends KernelTestBase {
     $this->assertSame($needs_review, $node->needsReview());
     $this->assertSame($needs_review, array_key_exists(ContentReviewInterface::REVIEW_REASON_PARAGRAPH_ORDER, $node->getReviewReasons()));
     $this->assertEquals($before, $section->toArray()['components'], 'Source moves preserve the HA composition.');
+  }
+
+  /**
+   * Provides source-managed layouts with and without their standard footer.
+   */
+  public static function sourceManagedLayoutProvider(): array {
+    return [
+      'source paragraphs only' => [FALSE],
+      'with related articles' => [TRUE],
+    ];
+  }
+
+  /**
+   * Tests source-managed layouts follow source order without rebuilding blocks.
+   */
+  #[DataProvider('sourceManagedLayoutProvider')]
+  public function testSourceManagedLayoutFollowsSourceOrder(bool $related_articles): void {
+    $manager = $this->container->get('ghi_content.import');
+    $node = $this->createArticleWithSourceParagraphs();
+    if ($related_articles) {
+      $manager->setupRelatedArticlesElement($node, $this->createRemoteArticleWithParagraphOrder([1, 2, 3]));
+    }
+    $section = $manager->getNodeSections($node)[0];
+    // Presentation settings and article metadata do not change ownership.
+    $first = array_values($section->getComponents())[0];
+    $first->setConfiguration($first->get('configuration') + ['label' => 'Custom label']);
+    $node->setTitle('Local title');
+    $node->setUnpublished();
+
+    $this->installSchema('node', ['node_access']);
+    foreach ([[3, 1, 2], [2, 4, 3], [4, 3, 2], [], [5]] as $source_order) {
+      $before = $section->toArray()['components'];
+      $manager->importArticleParagraphs($node, $this->createRemoteArticleWithParagraphOrder($source_order));
+      $components = $section->getComponentsByRegion('content');
+      $actual_order = array_map(fn ($component) => $component->get('configuration')['hpc']['paragraph']['paragraph_id'][0] ?? $component->getPluginId(), array_values($components));
+      $this->assertSame($related_articles ? [...$source_order, 'related_articles'] : $source_order, $actual_order);
+      $this->assertFalse($node->needsReview(), 'Reliably applied source moves and additions do not need review.');
+      $this->assertSame([], $node->getReviewReasons());
+      foreach ($before as $uuid => $component) {
+        $id = $component['configuration']['hpc']['paragraph']['paragraph_id'][0] ?? $component['configuration']['id'];
+        if (in_array($id, $actual_order, TRUE)) {
+          $this->assertEquals($component['configuration'], $section->getComponent($uuid)->get('configuration'), 'Existing component identities and configuration are preserved.');
+        }
+      }
+
+      // Exercise persisted source baselines and component weights as well.
+      $node->setSyncing(TRUE);
+      $node->save();
+      $node = $this->container->get('entity_type.manager')->getStorage('node')->loadUnchanged($node->id());
+      $section = $manager->getNodeSections($node)[0];
+    }
+
+    $node->needsReview(TRUE, ContentReviewInterface::REVIEW_REASON_IMAGE_DOWNLOAD);
+    $manager->importArticleParagraphs($node, $this->createRemoteArticleWithParagraphOrder([6, 5]));
+    $this->assertSame([ContentReviewInterface::REVIEW_REASON_IMAGE_DOWNLOAD], array_keys($node->getReviewReasons()), 'Automatic ordering does not clear existing review reasons.');
+  }
+
+  /**
+   * Provides local composition changes which prevent automatic ordering.
+   */
+  public static function customizedLayoutProvider(): array {
+    $cases = [
+      'custom block',
+      'foreign article',
+      'foreign source',
+      'moved related articles',
+      'duplicate related articles',
+      'local paragraph move',
+      'missing sync identity',
+      'removed paragraph',
+      'second section',
+      'other region',
+    ];
+    return array_combine($cases, array_map(fn ($case) => [$case], $cases));
+  }
+
+  /**
+   * Tests local composition changes are preserved and source moves flagged.
+   */
+  #[DataProvider('customizedLayoutProvider')]
+  public function testCustomizedLayoutPreservesOrder(string $customization): void {
+    $manager = $this->container->get('ghi_content.import');
+    $node = $this->createArticleWithSourceParagraphs();
+    $section = $manager->getNodeSections($node)[0];
+    $components = array_values($section->getComponentsByRegion('content'));
+    switch ($customization) {
+      case 'custom block':
+        $section->appendComponent(new SectionComponent('custom', 'content', ['id' => 'system_powered_by_block']));
+        break;
+
+      case 'foreign article':
+      case 'foreign source':
+        $configuration = $components[0]->get('configuration');
+        $configuration['sync']['source_uuid'] = 'foreign';
+        $key = $customization === 'foreign article' ? 'article_id' : 'remote_source';
+        $configuration['hpc']['article_select']['article'][$key] = $key === 'article_id' ? 84 : 'other_source';
+        $section->appendComponent(new SectionComponent('foreign', 'content', $configuration));
+        break;
+
+      case 'moved related articles':
+      case 'duplicate related articles':
+        $manager->setupRelatedArticlesElement($node, $this->createRemoteArticleWithParagraphOrder([1, 2, 3]));
+        $related = array_values($section->getComponentsByRegion('content'))[3];
+        if ($customization === 'moved related articles') {
+          $related->setWeight(-1);
+        }
+        else {
+          $section->appendComponent(new SectionComponent('duplicate-related', 'content', $related->get('configuration')));
+        }
+        break;
+
+      case 'local paragraph move':
+        $components[1]->setWeight(-1);
+        break;
+
+      case 'missing sync identity':
+        $configuration = $components[1]->get('configuration');
+        unset($configuration['sync']);
+        $components[1]->setConfiguration($configuration);
+        break;
+
+      case 'removed paragraph':
+        $section->removeComponent($components[1]->getUuid());
+        break;
+
+      case 'second section':
+        $node->get(OverridesSectionStorage::FIELD_NAME)->appendItem(new Section('layout_onecol'));
+        break;
+
+      case 'other region':
+        $section->appendComponent(new SectionComponent('other-region', 'other', ['id' => 'system_powered_by_block']));
+        break;
+    }
+    $before = $section->toArray()['components'];
+    $manager->importArticleParagraphs($node, $this->createRemoteArticleWithParagraphOrder([3, 1, 2]));
+    foreach ($before as $uuid => $component) {
+      if ($customization === 'missing sync identity' && empty($component['configuration']['sync'])) {
+        unset($before[$uuid]);
+        continue;
+      }
+      $this->assertEquals($component['configuration'], $section->getComponent($uuid)->get('configuration'));
+    }
+    // Imports restore removed or unsynced paragraphs; compare the surviving
+    // components' relative order in those cases as well.
+    $original_uuids = array_keys(array_filter($before, fn ($component) => $component['region'] === 'content'));
+    usort($original_uuids, fn ($a, $b) => $before[$a]['weight'] <=> $before[$b]['weight']);
+    $this->assertSame($original_uuids, array_values(array_intersect(array_keys($section->getComponentsByRegion('content')), $original_uuids)), 'Existing components retain their relative order.');
+    $this->assertArrayHasKey(ContentReviewInterface::REVIEW_REASON_PARAGRAPH_ORDER, $node->getReviewReasons());
+  }
+
+  /**
+   * Create an article with a source baseline and an otherwise empty layout.
+   */
+  private function createArticleWithSourceParagraphs(array $ids = [1, 2, 3]): Article {
+    $this->createField('node', self::ARTICLE_BUNDLE, 'boolean', ContentReviewInterface::NEEDS_REVIEW_FIELD, 'Needs review');
+    $this->container->get('entity_display.repository')->getViewDisplay('node', self::ARTICLE_BUNDLE)
+      ->enableLayoutBuilder()->setOverridable()->save();
+    $node = Article::create([
+      'type' => self::ARTICLE_BUNDLE,
+      'title' => 'Article',
+      'uid' => 0,
+      OverridesSectionStorage::FIELD_NAME => [new Section('layout_onecol')],
+    ]);
+    $remote_article = $this->createRemoteArticleWithParagraphOrder($ids);
+    $this->container->get('ghi_content.import')->importArticleParagraphs($node, $remote_article);
+    return $node;
   }
 
   /**
