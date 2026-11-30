@@ -303,7 +303,8 @@ class ImportManager implements ContainerInjectionInterface {
     $delta = 0;
     $section = &$sections[$delta];
 
-    $this->trackArticleParagraphOrder($node, $section, $article, $cleanup);
+    // Check the saved composition before imports add or remove components.
+    $synchronize_order = !$cleanup && !$paragraph_ids && count($sections) === 1 && $this->canSynchronizeArticleParagraphOrder($section, $article);
 
     $existing_paragraphs_count = count(array_filter(array_map(function ($component) {
       return $component->getPlugin() instanceof Paragraph;
@@ -385,7 +386,7 @@ class ImportManager implements ContainerInjectionInterface {
       }
     }
 
-    if ($existing_paragraphs_count && !empty($new_components)) {
+    if (!$synchronize_order && $existing_paragraphs_count && !empty($new_components)) {
       $this->positionNewComponents($section, $new_components, $remote_paragraphs, $article);
       if ($node instanceof ContentReviewInterface) {
         // Articles where paragraphs have been added to existing articles
@@ -412,6 +413,7 @@ class ImportManager implements ContainerInjectionInterface {
       $sections[$delta]->removeComponent($component->getUuid());
     }
 
+    $this->updateArticleParagraphOrder($node, $section, $article, $cleanup, $synchronize_order, $paragraph_uuids);
     $node->get(OverridesSectionStorage::FIELD_NAME)->setValue($sections);
 
     if ($messenger !== NULL && count($messages)) {
@@ -424,7 +426,47 @@ class ImportManager implements ContainerInjectionInterface {
   }
 
   /**
-   * Remember source order and flag moves that preserve the local composition.
+   * Check whether the composition still matches the previous source snapshot.
+   *
+   * A single trailing related-articles block is part of the imported layout.
+   * Other blocks, regions, or paragraph moves require preserving HA order.
+   *
+   * @param \Drupal\layout_builder\Section $section
+   *   The section containing the synchronized paragraphs.
+   * @param \Drupal\ghi_content\RemoteContent\RemoteArticleInterface $article
+   *   The current source article snapshot.
+   *
+   * @return bool
+   *   Whether source order can be applied without overriding local composition.
+   */
+  private function canSynchronizeArticleParagraphOrder(Section $section, RemoteArticleInterface $article): bool {
+    $source = $article->getSource()->getPluginId() . ':' . $article->getId();
+    $previous_orders = $section->getThirdPartySetting('ghi_content', 'paragraph_order', []);
+    if (!isset($previous_orders[$source])) {
+      return FALSE;
+    }
+
+    $components = $section->getComponentsByRegion('content');
+    if (count($components) !== count($section->getComponents())) {
+      return FALSE;
+    }
+    $local_order = [];
+    foreach ($components as $uuid => $component) {
+      if ($uuid === array_key_last($components) && $component->getPluginId() === 'related_articles') {
+        continue;
+      }
+      $plugin = $component->getPlugin();
+      $configuration = $component->get('configuration');
+      if (!$plugin instanceof Paragraph || !$plugin->referencesRemoteContent($article) || empty($configuration['sync']['source_uuid'])) {
+        return FALSE;
+      }
+      $local_order[] = $configuration['sync']['source_uuid'];
+    }
+    return $local_order === $previous_orders[$source];
+  }
+
+  /**
+   * Apply reliable source moves or flag moves that retain local composition.
    *
    * @param \Drupal\node\NodeInterface $node
    *   The local article node.
@@ -433,9 +475,13 @@ class ImportManager implements ContainerInjectionInterface {
    * @param \Drupal\ghi_content\RemoteContent\RemoteArticleInterface $article
    *   The current source article snapshot.
    * @param bool $cleanup
-   *   Whether the layout will be rebuilt in source order.
+   *   Whether the layout was rebuilt in source order.
+   * @param bool $synchronize_order
+   *   Whether the previous composition allows automatic source ordering.
+   * @param array $paragraph_uuids
+   *   The imported component UUIDs in source order.
    */
-  private function trackArticleParagraphOrder(NodeInterface $node, Section $section, RemoteArticleInterface $article, bool $cleanup): void {
+  private function updateArticleParagraphOrder(NodeInterface $node, Section $section, RemoteArticleInterface $article, bool $cleanup, bool $synchronize_order, array $paragraph_uuids): void {
     $source = $article->getSource()->getPluginId() . ':' . $article->getId();
     $current_order = array_values(array_map(fn ($paragraph) => $paragraph->getUuid(), $article->getParagraphs()));
     $previous_orders = $section->getThirdPartySetting('ghi_content', 'paragraph_order', []);
@@ -445,7 +491,23 @@ class ImportManager implements ContainerInjectionInterface {
     // acknowledged while intentionally retaining a different HA composition.
     $section->setThirdPartySetting('ghi_content', 'paragraph_order', [$source => $current_order]);
     // Without a baseline, existing differences cannot be attributed to CM.
-    if ($cleanup || $previous_order === NULL || $previous_order === $current_order || !$node instanceof ContentReviewInterface) {
+    if ($cleanup || $previous_order === NULL || $previous_order === $current_order) {
+      return;
+    }
+
+    if ($synchronize_order) {
+      foreach ($paragraph_uuids as $weight => $uuid) {
+        $section->getComponent($uuid)->setWeight($weight);
+      }
+      foreach ($section->getComponents() as $component) {
+        if ($component->getPluginId() === 'related_articles') {
+          $component->setWeight(count($paragraph_uuids));
+        }
+      }
+      return;
+    }
+
+    if (!$node instanceof ContentReviewInterface) {
       return;
     }
 
