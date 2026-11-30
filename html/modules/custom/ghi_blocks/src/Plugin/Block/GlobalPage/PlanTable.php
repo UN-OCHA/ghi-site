@@ -19,6 +19,7 @@ use Drupal\ghi_blocks\Traits\PlanFootnoteTrait;
 use Drupal\ghi_blocks\Traits\TableSoftLimitTrait;
 use Drupal\ghi_blocks\Traits\TableTrait;
 use Drupal\ghi_plans\ApiObjects\Mocks\PlanOverviewPlanMock;
+use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Traits\FtsLinkTrait;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
 use Drupal\hpc_common\Helpers\ArrayHelper;
@@ -201,21 +202,18 @@ class PlanTable extends GHIBlockBase implements HPCDownloadExcelInterface, HPCDo
       $prioritized_target = $plan->getPrioritizedTarget();
       $latest_reached = $plan->getCaseloadValue('latest_reach');
 
-      $reached_percent = !empty($latest_reached) && !empty($target) ? 100 / $target * $latest_reached : NULL;
+      $reached_percent = $latest_reached !== NULL && $target !== NULL ? CommonHelper::calculateRatio($latest_reached, $target) * 100 : NULL;
       if ($plan instanceof PlanOverviewPlanMock) {
         $reached_percent = ((float) $plan->getCaseloadValue('reached_percent')) * 100;
       }
       $expected_reach = $plan->getCaseloadValue('expected_reach', 'Expected Reach');
-      $expected_reached = CommonHelper::calculateRatio($expected_reach, $target) * 100;
+      $expected_reached = $expected_reach !== NULL && $target !== NULL ? CommonHelper::calculateRatio($expected_reach, $target) * 100 : NULL;
 
       // Set up the financial metrics.
       $requirements = $plan->getRequirements();
       $prioritized_requirements = $plan->getPrioritizedRequirements();
       $funding = $plan->getFunding();
       $coverage = $plan->getCoverage(2);
-
-      // Set up number formatting.
-      $decimals = 1;
 
       // Set up footnotes and document links.
       $footnotes = $plan_entity ? $this->getFootnotesForPlanBaseobject($plan_entity) : NULL;
@@ -225,61 +223,8 @@ class PlanTable extends GHIBlockBase implements HPCDownloadExcelInterface, HPCDo
         ];
       }
 
-      $link_to_fts = $plan_entity ? $plan_entity->canLinkToFts() : FALSE;
+      $fts_plan = $plan_entity?->canLinkToFts() ? $plan_entity : NULL;
       $document_uri = $plan->getPlanDocumentUri();
-
-      // Set up the column values.
-      $value_in_need = [
-        '#theme' => 'hpc_amount',
-        '#amount' => $in_need ?: '-',
-        '#decimals' => $decimals,
-      ];
-      $value_targeted = [
-        '#theme' => 'hpc_amount',
-        '#amount' => $target ?: '-',
-        '#decimals' => $decimals,
-      ];
-      $value_prioritized_target = [
-        '#theme' => 'hpc_amount',
-        '#amount' => $prioritized_target,
-        '#decimals' => $decimals,
-      ];
-      $value_expected_reach = [
-        '#theme' => 'hpc_amount',
-        '#amount' => $expected_reach,
-        '#decimals' => $decimals,
-      ];
-      $value_expected_reached = [
-        '#theme' => 'hpc_percent',
-        '#ratio' => $expected_reached / 100,
-      ];
-      $value_latest_reached = [
-        '#theme' => 'hpc_amount',
-        '#amount' => $latest_reached ?? $this->t('Pending'),
-        '#decimals' => $decimals,
-      ];
-      $value_reached = $reached_percent ? [
-        '#theme' => 'hpc_percent',
-        '#ratio' => $reached_percent / 100,
-      ] : [
-        '#markup' => $this->t('Pending'),
-      ];
-      $value_requirements = [
-        '#theme' => 'hpc_currency',
-        '#value' => $requirements,
-      ];
-      $value_prioritized_requirements = [
-        '#theme' => 'hpc_currency',
-        '#value' => $prioritized_requirements,
-      ];
-      $value_funding = [
-        '#theme' => 'hpc_currency',
-        '#value' => $funding,
-      ];
-      $value_coverage = [
-        '#theme' => 'hpc_percent',
-        '#ratio' => $coverage !== NULL ? $coverage / 100 : NULL,
-      ];
 
       $rows[$plan->id()] = [];
 
@@ -305,91 +250,80 @@ class PlanTable extends GHIBlockBase implements HPCDownloadExcelInterface, HPCDo
           ],
           'data-value' => $plan->getTypeShortName(),
         ],
-        'inneed' => [
-          'data' => [
-            $value_in_need,
-            $this->buildFootnoteTooltip($footnotes, 'in_need'),
-          ],
-          'data-raw-value' => $in_need,
-          'data-column-type' => 'amount',
-          'data-progress-group' => 'people',
-          'export_commentary' => $this->getFootnoteForProperty($footnotes, 'in_need'),
-        ],
-        'targeted' => [
-          'data' => [
-            $value_targeted,
-            $this->buildFootnoteTooltip($footnotes, 'target'),
-          ],
-          'data-raw-value' => $target,
-          'data-column-type' => 'amount',
-          'data-progress-group' => 'people',
-          'export_commentary' => $this->getFootnoteForProperty($footnotes, 'target'),
-        ],
-        'prioritized_target' => [
-          'data' => $value_prioritized_target,
-          'data-raw-value' => $prioritized_target,
-          'data-column-type' => 'amount',
-          'data-progress-group' => 'people',
-        ],
-        'expected_reach' => [
-          'data' => [
-            $value_expected_reach,
-            $this->buildFootnoteTooltip($footnotes, 'estimated_reach'),
-          ],
-          'data-raw-value' => $expected_reach,
-          'data-column-type' => 'amount',
-          'data-progress-group' => 'people',
-          'export_commentary' => $this->getFootnoteForProperty($footnotes, 'estimated_reach'),
-        ],
-        'expected_reached' => [
-          'data' => $value_expected_reached,
-          'data-raw-value' => $expected_reached,
-          'data-column-type' => 'percentage',
-          'data-progress-group' => 'coverage',
-        ],
-        'latest_reach' => [
-          'data' => $value_latest_reached,
-          'data-raw-value' => $latest_reached,
-          'data-column-type' => 'amount',
-          'data-progress-group' => 'people',
-        ],
-        'reached' => [
-          'data' => $value_reached,
-          'data-raw-value' => $reached_percent,
-          'data-column-type' => 'percentage',
-          'data-progress-group' => 'coverage',
-        ],
-        'requirements' => [
-          'data' => [
-            $link_to_fts ? self::buildFtsLink($value_requirements, $plan_entity, 'summary') : $value_requirements,
-            $this->buildFootnoteTooltip($footnotes, 'requirements'),
-          ],
-          'data-raw-value' => $requirements,
-          'data-column-type' => 'currency',
-          'data-progress-group' => 'financial',
-          'export_commentary' => $this->getFootnoteForProperty($footnotes, 'requirements'),
-        ],
-        'prioritized_requirements' => [
-          'data' => $value_prioritized_requirements,
-          'data-raw-value' => $prioritized_requirements,
-          'data-column-type' => 'currency',
-          'data-progress-group' => 'financial',
-        ],
-        'funding' => [
-          'data' => [
-            $link_to_fts ? self::buildFtsLink($value_funding, $plan_entity, 'summary') : $value_funding,
-            $this->buildFootnoteTooltip($footnotes, 'funding'),
-          ],
-          'data-raw-value' => $funding,
-          'data-column-type' => 'currency',
-          'data-progress-group' => 'financial',
-        ],
-        'coverage' => [
-          'data' => $link_to_fts ? self::buildFtsLink($value_coverage, $plan_entity, 'summary') : $value_coverage,
-          'data-raw-value' => $coverage,
-          'data-column-type' => 'percentage',
-          'data-progress-group' => 'coverage',
-        ],
+        'inneed' => $this->buildPlanTableCell(
+          value: $in_need,
+          column_type: 'amount',
+          progress_group: 'people',
+          theme_options: ['decimals' => 1],
+          cell_properties: ['export_commentary' => $this->getFootnoteForProperty($footnotes, 'in_need')],
+          additional_data: [$this->buildFootnoteTooltip($footnotes, 'in_need')],
+        ),
+        'targeted' => $this->buildPlanTableCell(
+          value: $target,
+          column_type: 'amount',
+          progress_group: 'people',
+          theme_options: ['decimals' => 1],
+          cell_properties: ['export_commentary' => $this->getFootnoteForProperty($footnotes, 'target')],
+          additional_data: [$this->buildFootnoteTooltip($footnotes, 'target')],
+        ),
+        'prioritized_target' => $this->buildPlanTableCell(
+          value: $prioritized_target,
+          column_type: 'amount',
+          progress_group: 'people',
+          theme_options: ['decimals' => 1],
+        ),
+        'expected_reach' => $this->buildPlanTableCell(
+          value: $expected_reach,
+          column_type: 'amount',
+          progress_group: 'people',
+          theme_options: ['decimals' => 1],
+          cell_properties: ['export_commentary' => $this->getFootnoteForProperty($footnotes, 'estimated_reach')],
+          additional_data: [$this->buildFootnoteTooltip($footnotes, 'estimated_reach')],
+        ),
+        'expected_reached' => $this->buildPlanTableCell(
+          value: $expected_reached,
+          column_type: 'percentage',
+          progress_group: 'coverage',
+        ),
+        'latest_reach' => $this->buildPlanTableCell(
+          value: $latest_reached,
+          column_type: 'amount',
+          progress_group: 'people',
+          missing_value: $this->t('Pending'),
+          theme_options: ['decimals' => 1],
+        ),
+        'reached' => $this->buildPlanTableCell(
+          value: $reached_percent,
+          column_type: 'percentage',
+          progress_group: 'coverage',
+          missing_value: $this->t('Pending'),
+        ),
+        'requirements' => $this->buildPlanTableCell(
+          value: $requirements,
+          column_type: 'currency',
+          progress_group: 'financial',
+          cell_properties: ['export_commentary' => $this->getFootnoteForProperty($footnotes, 'requirements')],
+          additional_data: [$this->buildFootnoteTooltip($footnotes, 'requirements')],
+          fts_plan: $fts_plan,
+        ),
+        'prioritized_requirements' => $this->buildPlanTableCell(
+          value: $prioritized_requirements,
+          column_type: 'currency',
+          progress_group: 'financial',
+        ),
+        'funding' => $this->buildPlanTableCell(
+          value: $funding,
+          column_type: 'currency',
+          progress_group: 'financial',
+          additional_data: [$this->buildFootnoteTooltip($footnotes, 'funding')],
+          fts_plan: $fts_plan,
+        ),
+        'coverage' => $this->buildPlanTableCell(
+          value: $coverage,
+          column_type: 'percentage',
+          progress_group: 'coverage',
+          fts_plan: $fts_plan,
+        ),
         'status' => [
           'data' => [
             '#type' => 'container',
@@ -440,6 +374,54 @@ class PlanTable extends GHIBlockBase implements HPCDownloadExcelInterface, HPCDo
       'rows' => ThemeHelper::applyTableNumberFormatting($rows),
       'cache_tags' => $cache_tags,
     ];
+  }
+
+  /**
+   * Builds a formatted numeric cell for the plan table.
+   *
+   * @param int|float|null $value
+   *   The unformatted numeric value, or NULL when unavailable.
+   * @param string $column_type
+   *   The table column type.
+   * @param string|null $progress_group
+   *   The progress group.
+   * @param string|\Stringable $missing_value
+   *   The value to display when the numeric value is unavailable.
+   * @param array $theme_options
+   *   Additional numeric theme options.
+   * @param array $cell_properties
+   *   Additional cell properties.
+   * @param array $additional_data
+   *   Additional render elements to append to the formatted value.
+   * @param \Drupal\ghi_plans\Entity\Plan|null $fts_plan
+   *   The plan to link to FTS, or NULL to leave the value unlinked.
+   *
+   * @return array
+   *   The table cell definition.
+   */
+  private function buildPlanTableCell(int|float|null $value, string $column_type, ?string $progress_group = NULL, string|\Stringable $missing_value = '-', array $theme_options = [], array $cell_properties = [], array $additional_data = [], ?Plan $fts_plan = NULL): array {
+    $theme = match ($column_type) {
+      'amount' => 'hpc_amount',
+      'currency' => 'hpc_currency',
+      'percentage' => 'hpc_percent',
+      default => throw new \InvalidArgumentException(sprintf('Unsupported metric column type "%s".', $column_type)),
+    };
+    $data = ThemeHelper::getThemeOptions($theme, $value ?? $missing_value, $theme_options);
+    if ($fts_plan !== NULL && $value !== NULL) {
+      $data = self::buildFtsLink($data, $fts_plan, 'summary');
+    }
+    if ($additional_data) {
+      $data = [$data, ...$additional_data];
+    }
+    $cell = [
+      'data' => $data,
+      'data-raw-value' => $value ?? '',
+      'data-column-type' => $column_type,
+    ] + $cell_properties;
+    if ($progress_group !== NULL) {
+      $cell['data-progress-group'] = $progress_group;
+    }
+    return $cell;
   }
 
   /**
