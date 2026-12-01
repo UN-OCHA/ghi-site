@@ -5,8 +5,10 @@ namespace Drupal\Tests\ghi_content\Kernel;
 use Drupal\Core\Plugin\Context\EntityContext;
 use Drupal\Core\Render\BubbleableMetadata;
 use Drupal\Core\Render\RenderContext;
+use Drupal\Core\Url;
 use Drupal\ghi_content\ContentManager\ArticleManager;
 use Drupal\ghi_content\Entity\Article;
+use Drupal\ghi_content\Entity\Document;
 use Drupal\ghi_content\Plugin\Block\Paragraph;
 use Drupal\ghi_content\RemoteContent\RemoteArticleInterface;
 use Drupal\ghi_content\RemoteContent\RemoteParagraphInterface;
@@ -317,6 +319,76 @@ class SubArticleRendererTest extends KernelTestBase {
       drupal_static_reset(Paragraph::class . '::cache');
       $this->container->get('cache.render')->deleteAll();
     }
+  }
+
+  /**
+   * Tests that embargo notices render with and without a parent context.
+   */
+  #[DataProvider('protectedSubarticleContextProvider')]
+  public function testProtectedSubarticleRendersEmbargoNotice(bool $has_parent, bool $has_context) {
+    $context_node = $has_context ? $this->createMock(Document::class) : NULL;
+    $parent_article = $has_parent ? $this->createMock(Article::class) : NULL;
+    if ($parent_article) {
+      $parent_article->method('getContextNode')->willReturn($context_node);
+    }
+    $subarticle = $this->createMock(Article::class);
+    $subarticle->method('isProtected')->willReturn(TRUE);
+    $subarticle->method('protectedAccess')->willReturn(FALSE);
+    $subarticle->method('toUrl')->willReturn(Url::fromUri('internal:/node/123'));
+    if ($context_node) {
+      $subarticle->expects($this->once())->method('setContextNode')->with($context_node);
+    }
+    else {
+      $subarticle->expects($this->never())->method('setContextNode');
+    }
+
+    $remote_parent = $this->createMock(RemoteArticleInterface::class);
+    $remote_subarticle = $this->createMock(RemoteArticleInterface::class);
+    $remote_source = $this->createMock(RemoteSourceInterface::class);
+    $remote_source->method('getArticle')->willReturnCallback(fn ($id) => $id == 42 ? $remote_parent : $remote_subarticle);
+    $remote_source->method('getLinkMap')->willReturn([]);
+    $remote_paragraph = $this->createMock(RemoteParagraphInterface::class);
+    $remote_paragraph->method('getId')->willReturn('protected-paragraph');
+    $remote_paragraph->method('getType')->willReturn('sub_article');
+    $remote_paragraph->method('getSource')->willReturn($remote_source);
+    $remote_paragraph->method('getConfiguration')->willReturn(['article_id' => 43]);
+    $remote_paragraph->method('getRendered')->willReturn('<div class="gho-sub-article-paragraph"><article><div class="gho-sub-article__content">Embargoed article body</div></article></div>');
+    $remote_parent->method('getParagraph')->willReturn($remote_paragraph);
+
+    $source_manager = $this->createMock(RemoteSourceManager::class);
+    $source_manager->method('createInstance')->willReturn($remote_source);
+    $this->container->set('plugin.manager.remote_source', $source_manager);
+    $article_manager = $this->createMock(ArticleManager::class);
+    $article_manager->method('loadNodeForRemoteContent')->willReturnMap([
+      [$remote_parent, $parent_article],
+      [$remote_subarticle, $subarticle],
+    ]);
+    $this->container->set('ghi_content.manager.article', $article_manager);
+
+    $block = $this->container->get('plugin.manager.block')->createInstance('paragraph', [
+      'hpc' => [
+        'article_select' => ['article' => ['remote_source' => 'test', 'article_id' => 42]],
+        'paragraph' => ['paragraph_id' => ['protected-paragraph']],
+      ],
+    ]);
+    $renderer = $this->container->get('renderer');
+    $build = $renderer->executeInRenderContext(new RenderContext(), fn () => $block->buildContent());
+    $output = (string) $renderer->renderRoot($build);
+
+    $this->assertStringContainsString('This content is currently embargoed.', $output);
+    $this->assertStringContainsString('href="/node/123"', $output);
+    $this->assertStringNotContainsString('Embargoed article body', $output);
+  }
+
+  /**
+   * Provides parent article contexts for protected sub-articles.
+   */
+  public static function protectedSubarticleContextProvider(): array {
+    return [
+      'standalone parent article' => [TRUE, FALSE],
+      'parent article in a document' => [TRUE, TRUE],
+      'missing parent article' => [FALSE, FALSE],
+    ];
   }
 
   /**
