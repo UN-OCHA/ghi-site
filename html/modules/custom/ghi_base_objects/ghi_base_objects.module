@@ -16,6 +16,9 @@ use Drupal\ghi_base_objects\Entity\Country;
 use Drupal\ghi_base_objects\Helpers\BaseObjectHelper;
 use Drupal\hpc_common\Helpers\RequestHelper;
 use Drupal\layout_builder\SectionStorageInterface;
+use Drupal\views\Plugin\views\query\QueryPluginBase;
+use Drupal\views\Plugin\views\query\Sql;
+use Drupal\views\ViewExecutable;
 
 /**
  * Implements hook_help().
@@ -186,5 +189,27 @@ function ghi_base_objects_autologout_prevent() {
   $url = ltrim(\Drupal::service('path.current')->getPath(), '/');
   if (str_starts_with($url, 'batch')) {
     return TRUE;
+  }
+}
+
+/**
+ * Implements hook_views_query_alter().
+ */
+function ghi_base_objects_views_query_alter(ViewExecutable $view, QueryPluginBase $query): void {
+  $displays = ['entity_reference', 'available_for_section'];
+  if ($view->id() !== 'plan_autocomplete' || !in_array($view->current_display, $displays) || !$query instanceof Sql) {
+    return;
+  }
+  $country_name = $view->field['country_name'] ?? NULL;
+  if ($country_name && $country_name->options['exclude']) {
+    // Core selects raw search columns even in an aggregated reference display.
+    // Aggregate joined countries so each Plan counts once before LIMIT. Visible
+    // country labels still come from all values of the Plan's reference field.
+    $country_table = $query->ensureTable($country_name->table, $country_name->relationship);
+    foreach ($query->fields as &$field) {
+      if ($field['table'] === $country_table) {
+        $field['function'] = 'min';
+      }
+    }
   }
 }

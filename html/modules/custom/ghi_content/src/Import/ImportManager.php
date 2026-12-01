@@ -21,6 +21,7 @@ use Drupal\ghi_content\ContentManager\ArticleManager;
 use Drupal\ghi_content\Entity\ContentReviewInterface;
 use Drupal\ghi_content\Plugin\Block\DocumentChapter;
 use Drupal\ghi_content\Plugin\Block\Paragraph;
+use Drupal\ghi_content\Plugin\Block\RemoteContentItemBlockInterface;
 use Drupal\ghi_content\RemoteContent\RemoteArticleInterface;
 use Drupal\ghi_content\RemoteContent\RemoteContentImageInterface;
 use Drupal\ghi_content\RemoteContent\RemoteContentInterface;
@@ -253,7 +254,10 @@ class ImportManager implements ContainerInjectionInterface {
       }
       else {
         $message = $this->t('Error retrieving image');
-        $file_field->setValue(NULL);
+        // Keep the last usable image when its replacement cannot be imported.
+        if ($node instanceof ContentReviewInterface) {
+          $node->needsReview(TRUE, ContentReviewInterface::REVIEW_REASON_IMAGE_DOWNLOAD);
+        }
       }
     }
     else {
@@ -298,6 +302,9 @@ class ImportManager implements ContainerInjectionInterface {
     $sections = $this->getNodeSections($node);
     $delta = 0;
     $section = &$sections[$delta];
+
+    // Check the saved composition before imports add or remove components.
+    $synchronize_order = !$cleanup && !$paragraph_ids && count($sections) === 1 && $this->canSynchronizeArticleParagraphOrder($section, $article);
 
     $existing_paragraphs_count = count(array_filter(array_map(function ($component) {
       return $component->getPlugin() instanceof Paragraph;
@@ -379,12 +386,12 @@ class ImportManager implements ContainerInjectionInterface {
       }
     }
 
-    if ($existing_paragraphs_count && !empty($new_components)) {
-      $this->positionNewComponents($section, $new_components, $remote_paragraphs);
+    if (!$synchronize_order && $existing_paragraphs_count && !empty($new_components)) {
+      $this->positionNewComponents($section, $new_components, $remote_paragraphs, $article);
       if ($node instanceof ContentReviewInterface) {
         // Articles where paragraphs have been added to existing articles
         // need to be reviewed.
-        $node->needsReview(TRUE);
+        $node->needsReview(TRUE, ContentReviewInterface::REVIEW_REASON_PARAGRAPHS_ADDED);
       }
     }
 
@@ -395,12 +402,9 @@ class ImportManager implements ContainerInjectionInterface {
         // Not a paragraph, ignore.
         continue;
       }
-      /** @var \Drupal\ghi_content\Plugin\Block\Paragraph */
       $plugin = $component->getPlugin();
-      if (!$plugin->getArticle() || $plugin->getArticle()->getId() != $article->getId()) {
-        // Only remove pragraphs from the same article. This allows to add more
-        // paragraphs from different articles.
-        // @todo Good idea?
+      if (!$plugin instanceof RemoteContentItemBlockInterface || !$plugin->referencesRemoteContent($article)) {
+        // Keep references to other articles without loading their responses.
         continue;
       }
       if (in_array($component->getUuid(), $paragraph_uuids)) {
@@ -409,6 +413,7 @@ class ImportManager implements ContainerInjectionInterface {
       $sections[$delta]->removeComponent($component->getUuid());
     }
 
+    $this->updateArticleParagraphOrder($node, $section, $article, $cleanup, $synchronize_order, $paragraph_uuids);
     $node->get(OverridesSectionStorage::FIELD_NAME)->setValue($sections);
 
     if ($messenger !== NULL && count($messages)) {
@@ -418,6 +423,119 @@ class ImportManager implements ContainerInjectionInterface {
     }
 
     return TRUE;
+  }
+
+  /**
+   * Check whether the composition still matches the previous source snapshot.
+   *
+   * A single trailing related-articles block is part of the imported layout.
+   * Other blocks, regions, or paragraph moves require preserving HA order.
+   *
+   * @param \Drupal\layout_builder\Section $section
+   *   The section containing the synchronized paragraphs.
+   * @param \Drupal\ghi_content\RemoteContent\RemoteArticleInterface $article
+   *   The current source article snapshot.
+   *
+   * @return bool
+   *   Whether source order can be applied without overriding local composition.
+   */
+  private function canSynchronizeArticleParagraphOrder(Section $section, RemoteArticleInterface $article): bool {
+    $source = $article->getSource()->getPluginId() . ':' . $article->getId();
+    $previous_orders = $section->getThirdPartySetting('ghi_content', 'paragraph_order', []);
+    if (!isset($previous_orders[$source])) {
+      return FALSE;
+    }
+
+    $components = $section->getComponentsByRegion('content');
+    if (count($components) !== count($section->getComponents())) {
+      return FALSE;
+    }
+    $local_order = [];
+    foreach ($components as $uuid => $component) {
+      if ($uuid === array_key_last($components) && $component->getPluginId() === 'related_articles') {
+        continue;
+      }
+      $plugin = $component->getPlugin();
+      $configuration = $component->get('configuration');
+      if (!$plugin instanceof Paragraph || !$plugin->referencesRemoteContent($article) || empty($configuration['sync']['source_uuid'])) {
+        return FALSE;
+      }
+      $local_order[] = $configuration['sync']['source_uuid'];
+    }
+    return $local_order === $previous_orders[$source];
+  }
+
+  /**
+   * Apply reliable source moves or flag moves that retain local composition.
+   *
+   * @param \Drupal\node\NodeInterface $node
+   *   The local article node.
+   * @param \Drupal\layout_builder\Section $section
+   *   The section containing the synchronized paragraphs.
+   * @param \Drupal\ghi_content\RemoteContent\RemoteArticleInterface $article
+   *   The current source article snapshot.
+   * @param bool $cleanup
+   *   Whether the layout was rebuilt in source order.
+   * @param bool $synchronize_order
+   *   Whether the previous composition allows automatic source ordering.
+   * @param array $paragraph_uuids
+   *   The imported component UUIDs in source order.
+   */
+  private function updateArticleParagraphOrder(NodeInterface $node, Section $section, RemoteArticleInterface $article, bool $cleanup, bool $synchronize_order, array $paragraph_uuids): void {
+    $source = $article->getSource()->getPluginId() . ':' . $article->getId();
+    $current_order = array_values(array_map(fn ($paragraph) => $paragraph->getUuid(), $article->getParagraphs()));
+    $previous_orders = $section->getThirdPartySetting('ghi_content', 'paragraph_order', []);
+    $previous_order = $previous_orders[$source] ?? NULL;
+
+    // Track CM independently of HA, including the first import and reviews
+    // acknowledged while intentionally retaining a different HA composition.
+    $section->setThirdPartySetting('ghi_content', 'paragraph_order', [$source => $current_order]);
+    // Without a baseline, existing differences cannot be attributed to CM.
+    if ($cleanup || $previous_order === NULL || $previous_order === $current_order) {
+      return;
+    }
+
+    if ($synchronize_order) {
+      foreach ($paragraph_uuids as $weight => $uuid) {
+        $section->getComponent($uuid)->setWeight($weight);
+      }
+      foreach ($section->getComponents() as $component) {
+        if ($component->getPluginId() === 'related_articles') {
+          $component->setWeight(count($paragraph_uuids));
+        }
+      }
+      return;
+    }
+
+    if (!$node instanceof ContentReviewInterface) {
+      return;
+    }
+
+    $local_order = [];
+    foreach ($section->getComponentsByRegion('content') as $component) {
+      $plugin = $component->getPlugin();
+      if (!$plugin instanceof RemoteContentItemBlockInterface || !$plugin->referencesRemoteContent($article)) {
+        continue;
+      }
+      $configuration = $component->get('configuration');
+      if (!empty($configuration['sync']['source_uuid'])) {
+        $local_order[] = $configuration['sync']['source_uuid'];
+      }
+    }
+
+    $previous_positions = array_flip($previous_order);
+    $local_positions = array_flip($local_order);
+    $common = array_values(array_intersect($current_order, $previous_order, $local_order));
+    foreach ($common as $position => $uuid) {
+      foreach (array_slice($common, $position + 1) as $following_uuid) {
+        // Only pairs whose relative order changed in CM matter. Other local
+        // differences can be deliberate HA overrides, even during a CM move.
+        if ($previous_positions[$uuid] > $previous_positions[$following_uuid] && $local_positions[$uuid] > $local_positions[$following_uuid]) {
+          $node->needsReview(TRUE, ContentReviewInterface::REVIEW_REASON_PARAGRAPH_ORDER);
+          return;
+        }
+      }
+    }
   }
 
   /**
@@ -530,7 +648,7 @@ class ImportManager implements ContainerInjectionInterface {
 
     // phpcs:disable
     // if ($existing_chapters_count && !empty($new_components)) {
-    //   $this->positionNewComponents($section, $new_components, $chapters);
+    //   $this->positionNewComponents($section, $new_components, $chapters, $document);
     //   if ($node instanceof ContentReviewInterface) {
     //     // Articles where paragraphs have been added to existing articles
     //     // need to be reviewed.
@@ -708,21 +826,20 @@ class ImportManager implements ContainerInjectionInterface {
    * @param \Drupal\ghi_content\RemoteContent\RemoteContentItemBaseInterface[] $remote_items
    *   An array of remote items of the remote content in the order
    *   defined on the remote.
+   * @param \Drupal\ghi_content\RemoteContent\RemoteContentInterface $content
+   *   The parent content snapshot used to resolve block references.
    * @param \Drupal\layout_builder\SectionComponent[] $exclude_components
    *   An array of components to exclude from the position logic.
    *
    * @return array|false
    *   An array of uuids of section components in the new order.
    */
-  private function getNewComponentOrder(array $components, SectionComponent $component, array $remote_items, $exclude_components = []) {
+  private function getNewComponentOrder(array $components, SectionComponent $component, array $remote_items, RemoteContentInterface $content, $exclude_components = []) {
     $plugin = $component->getPlugin();
-    if (!$plugin instanceof Paragraph && !$plugin instanceof DocumentChapter) {
+    if (!$plugin instanceof RemoteContentItemBlockInterface) {
       return FALSE;
     }
-    $remote_item = match ($plugin->getPluginId()) {
-      'document_chapter' => $plugin->getChapter(),
-      'paragraph' => $plugin->getParagraph(),
-    };
+    $remote_item = $plugin->getRemoteContentItem($content);
     if (!$remote_item) {
       return FALSE;
     }
@@ -742,7 +859,7 @@ class ImportManager implements ContainerInjectionInterface {
       }
       $plugin = $_component->getPlugin();
       $component_weights[$_component->getUuid()] = $weight;
-      $remote_items_by_uuids[$_component->getUuid()] = $plugin instanceof Paragraph ? $plugin->getParagraph()?->getId() : NULL;
+      $remote_items_by_uuids[$_component->getUuid()] = $plugin instanceof RemoteContentItemBlockInterface ? $plugin->getRemoteContentItem($content)?->getId() : NULL;
     }
     asort($component_weights);
 
@@ -809,18 +926,20 @@ class ImportManager implements ContainerInjectionInterface {
    *   The newly added component.
    * @param \Drupal\ghi_content\RemoteContent\RemoteContentItemBaseInterface[] $remote_items
    *   An array of remote items in the order defined on the remote.
+   * @param \Drupal\ghi_content\RemoteContent\RemoteContentInterface $content
+   *   The parent content snapshot used to resolve block references.
    *
    * @return array|false
    *   An array of uuids of section components in the new order.
    */
-  private function positionNewComponents(Section $section, array $new_components, array $remote_items) {
+  private function positionNewComponents(Section $section, array $new_components, array $remote_items, RemoteContentInterface $content) {
     $new_order = FALSE;
     $components = array_values($section->getComponents());
     ArrayHelper::sortObjectsByMethod($components, 'getWeight');
     $components = array_values($components);
 
     foreach ($new_components as $key => $component) {
-      $new_order = $this->getNewComponentOrder($components, $component, $remote_items, $key < count($new_components) - 1 ? array_slice($new_components, $key + 1) : []);
+      $new_order = $this->getNewComponentOrder($components, $component, $remote_items, $content, $key < count($new_components) - 1 ? array_slice($new_components, $key + 1) : []);
       if (!$new_order) {
         continue;
       }

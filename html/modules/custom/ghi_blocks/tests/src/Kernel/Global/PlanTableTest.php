@@ -144,6 +144,84 @@ class PlanTableTest extends PlanBlockKernelTestBase {
   }
 
   /**
+   * Tests missing metric values remain distinct from actual zeroes.
+   */
+  public function testMissingValuesRemainDistinctFromZeroes(): void {
+    $year_config = array_fill_keys([
+      'funding',
+      'requirements',
+      'prioritized_target',
+      'prioritized_requirements',
+      'coverage',
+      'caseload_expected_reach',
+      'caseload_expected_reached',
+      'caseload_latest_reach',
+      'caseload_reached',
+    ], TRUE);
+    $this->config('ghi_blocks.global_settings')->set('2024', $year_config)->save();
+
+    $missing_plan = $this->mockPlan([
+      'in_need' => NULL,
+      'target' => NULL,
+      'prioritized_target' => NULL,
+      'latest_reach' => NULL,
+      'expected_reach' => NULL,
+      'requirements' => NULL,
+      'prioritized_requirements' => NULL,
+      'funding' => NULL,
+      'coverage' => NULL,
+      'can_link_to_fts' => TRUE,
+    ])->reveal();
+    $zero_plan = $this->mockPlan([
+      'in_need' => 0,
+      'target' => 0,
+      'prioritized_target' => 0,
+      'latest_reach' => 0,
+      'expected_reach' => 0,
+      'requirements' => 0,
+      'prioritized_requirements' => 0,
+      'funding' => 0,
+      'coverage' => 0,
+      'can_link_to_fts' => TRUE,
+    ])->reveal();
+    $plugin = $this->getBlockPlugin();
+    $this->mockPlanOverviewQuery($plugin, [$missing_plan, $zero_plan]);
+
+    $rows = $plugin->buildTableData()['rows'];
+    $missing_metrics = [
+      'prioritized_target' => '#amount',
+      'expected_reach' => '#amount',
+      'expected_reached' => '#percent',
+      'requirements' => '#value',
+      'prioritized_requirements' => '#value',
+      'funding' => '#value',
+      'coverage' => '#percent',
+    ];
+    foreach ($missing_metrics as $key => $theme_value_key) {
+      $this->assertSame('', $rows[$missing_plan->id()][$key]['data-raw-value']);
+      $this->assertEquals(0, $rows[$zero_plan->id()][$key]['data-raw-value']);
+      $data = $rows[$missing_plan->id()][$key]['data'];
+      $render = isset($data['#theme']) ? $data : $data[0];
+      $this->assertSame('-', $render[$theme_value_key]);
+    }
+    $this->assertSame('Pending', (string) $rows[$missing_plan->id()]['reached']['data']['#percent']);
+    $this->assertSame('Pending', (string) $rows[$missing_plan->id()]['latest_reach']['data']['#amount']);
+    $this->assertSame('-', $rows[$missing_plan->id()]['inneed']['data'][0]['#amount']);
+    $this->assertSame('-', $rows[$missing_plan->id()]['targeted']['data'][0]['#amount']);
+
+    foreach (['inneed', 'targeted', 'latest_reach', 'reached'] as $key) {
+      $this->assertSame('', $rows[$missing_plan->id()][$key]['data-raw-value']);
+      $this->assertEquals(0, $rows[$zero_plan->id()][$key]['data-raw-value']);
+    }
+    $this->assertSame('hpc_currency', $rows[$missing_plan->id()]['requirements']['data'][0]['#theme']);
+    $this->assertSame('link', $rows[$zero_plan->id()]['requirements']['data'][0]['#type']);
+    $this->assertSame('hpc_currency', $rows[$zero_plan->id()]['requirements']['data'][0]['#title']['#theme']);
+    $this->assertSame('hpc_percent', $rows[$missing_plan->id()]['coverage']['data']['#theme']);
+    $this->assertSame('link', $rows[$zero_plan->id()]['coverage']['data']['#type']);
+    $this->assertSame('hpc_percent', $rows[$zero_plan->id()]['coverage']['data']['#title']['#theme']);
+  }
+
+  /**
    * Tests the buildDownloadData method returns an array.
    */
   public function testBuildDownloadDataReturnsArray() {
@@ -230,9 +308,22 @@ class PlanTableTest extends PlanBlockKernelTestBase {
    * @return \Prophecy\Prophecy\ObjectProphecy
    *   The mocked plan object.
    */
-  private function mockPlan() {
+  private function mockPlan(array $values = []) {
     static $id = 0;
     $id++;
+
+    $values += [
+      'in_need' => 100000,
+      'target' => 80000,
+      'prioritized_target' => NULL,
+      'latest_reach' => 60000,
+      'expected_reach' => 70000,
+      'requirements' => 2000000,
+      'prioritized_requirements' => NULL,
+      'funding' => 1000000,
+      'coverage' => 50.0,
+      'can_link_to_fts' => FALSE,
+    ];
 
     $plan_name = 'Test Plan ' . $id;
 
@@ -243,7 +334,9 @@ class PlanTableTest extends PlanBlockKernelTestBase {
     $plan_entity->getCacheTags()->willReturn(['plan:' . $id]);
     $plan_entity->hasField('field_footnotes')->willReturn(FALSE);
     $plan_entity->needsYear()->willReturn(FALSE);
-    $plan_entity->canLinkToFts()->willReturn(FALSE);
+    $plan_entity->canLinkToFts()->willReturn($values['can_link_to_fts']);
+    $plan_entity->getSourceId()->willReturn($id);
+    $plan_entity->label()->willReturn($plan_name);
     $plan_entity->toUrl(Argument::any())->willReturn(NULL);
     $plan_entity->getPlanStatusLabel()->willReturn('Published');
 
@@ -256,15 +349,15 @@ class PlanTableTest extends PlanBlockKernelTestBase {
     $plan->id()->willReturn($id);
     $plan->getName()->willReturn($plan_name);
     $plan->getEntity()->willReturn($plan_entity->reveal());
-    $plan->getRequirements()->willReturn(2000000);
-    $plan->getFunding()->willReturn(1000000);
-    $plan->getCoverage(2)->willReturn(50.0);
-    $plan->getCaseloadValue('in_need')->willReturn(100000);
-    $plan->getCaseloadValue('target')->willReturn(80000);
-    $plan->getPrioritizedTarget()->willReturn(NULL);
-    $plan->getPrioritizedRequirements()->willReturn(NULL);
-    $plan->getCaseloadValue('latest_reach')->willReturn(60000);
-    $plan->getCaseloadValue('expected_reach', 'Expected Reach')->willReturn(70000);
+    $plan->getRequirements()->willReturn($values['requirements']);
+    $plan->getFunding()->willReturn($values['funding']);
+    $plan->getCoverage(2)->willReturn($values['coverage']);
+    $plan->getCaseloadValue('in_need')->willReturn($values['in_need']);
+    $plan->getCaseloadValue('target')->willReturn($values['target']);
+    $plan->getPrioritizedTarget()->willReturn($values['prioritized_target']);
+    $plan->getPrioritizedRequirements()->willReturn($values['prioritized_requirements']);
+    $plan->getCaseloadValue('latest_reach')->willReturn($values['latest_reach']);
+    $plan->getCaseloadValue('expected_reach', 'Expected Reach')->willReturn($values['expected_reach']);
     $plan->getPlanType()->willReturn($plan_type->reveal());
     $plan->getTypeShortName()->willReturn('HRP');
     $plan->isPartOfGho()->willReturn(FALSE);

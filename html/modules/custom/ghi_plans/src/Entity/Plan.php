@@ -13,9 +13,7 @@ use Drupal\ghi_base_objects\Entity\Country as EntityCountry;
 use Drupal\ghi_plans\ApiObjects\Attachments\CaseloadAttachmentInterface;
 use Drupal\ghi_plans\Traits\AttachmentFilterTrait;
 use Drupal\ghi_plans\Traits\FtsLinkTrait;
-use Drupal\ghi_plans\Traits\PlanQueryTrait;
 use Drupal\ghi_plans\Traits\PlanTypeTrait;
-use Drupal\hpc_api\Traits\DateTimeTrait;
 use Drupal\hpc_common\Helpers\CommonHelper;
 
 /**
@@ -26,14 +24,29 @@ class Plan extends BaseObject implements BaseObjectMetaDataInterface, BaseObject
   use PlanTypeTrait;
   use FtsLinkTrait;
   use AttachmentFilterTrait;
-  use PlanQueryTrait;
-  use DateTimeTrait;
 
   public const BUNDLE = 'plan';
   public const CLUSTER_TYPE_CLUSTER = 'cluster';
   public const CLUSTER_TYPE_SECTOR = 'sector';
   public const DATA_SOURCE_PLAN = 'plan';
   public const DATA_SOURCE_GHO = 'gho';
+  public const PRIORITIZED_METRICS = [
+    'prioritized_target',
+    'prioritized_requirements',
+  ];
+
+  /**
+   * Gets the available plan metric sources.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
+   *   Labels keyed by source identifier.
+   */
+  public static function getDataSourceOptions(): array {
+    return [
+      self::DATA_SOURCE_PLAN => new TranslatableMarkup('Country Module'),
+      self::DATA_SOURCE_GHO => new TranslatableMarkup('GHO'),
+    ];
+  }
 
   /**
    * {@inheritdoc}
@@ -253,10 +266,16 @@ class Plan extends BaseObject implements BaseObjectMetaDataInterface, BaseObject
   }
 
   /**
-   * Update the financial data for a plan.
+   * Apply financial data to a plan.
+   *
+   * @param array $financial_data
+   *   Financial data keyed by API property name.
+   *
+   * @return bool
+   *   TRUE when any stored financial value changed, FALSE otherwise.
    */
-  public function updateFinancialData(): void {
-    $financial_data = $this->getPlanQuery()->fetchFinancialData($this->getSourceId());
+  public function applyFinancialData(array $financial_data): bool {
+    $changed = $this->hasFinancialDataChanges($financial_data);
     if ($this->hasField('field_funding_total')) {
       $this->get('field_funding_total')?->setValue($financial_data['total_funding']);
     }
@@ -271,9 +290,41 @@ class Plan extends BaseObject implements BaseObjectMetaDataInterface, BaseObject
       $this->get('field_requirements_original')->setValue($financial_data['original_requirements']);
     }
 
-    if ($this->hasField('field_requirements_updated')) {
-      $this->get('field_requirements_updated')->setValue(self::getRequestTime());
+    return $changed;
+  }
+
+  /**
+   * Check whether financial data differs from the stored values.
+   *
+   * @param array $financial_data
+   *   Financial data keyed by API property name.
+   *
+   * @return bool
+   *   TRUE when any stored financial value differs, FALSE otherwise.
+   */
+  public function hasFinancialDataChanges(array $financial_data): bool {
+    $field_values = [
+      'field_funding_total' => ['total_funding', $this->getTotalFunding()],
+      'field_funding_overall' => ['overall_funding', $this->getOverallFunding()],
+      'field_requirements' => ['current_requirements', $this->getRequirements()],
+      'field_requirements_original' => ['original_requirements', $this->getOriginalRequirements()],
+    ];
+    foreach ($field_values as $field_name => [$data_key, $current_value]) {
+      if (!$this->hasField($field_name)) {
+        continue;
+      }
+      $new_value = $financial_data[$data_key] ?? NULL;
+      $new_value = $new_value !== NULL ? (float) $new_value : NULL;
+      $scale = $this->getFieldDefinition($field_name)->getSetting('scale');
+      if ($scale !== NULL) {
+        $current_value = $current_value !== NULL ? round($current_value, (int) $scale) : NULL;
+        $new_value = $new_value !== NULL ? round($new_value, (int) $scale) : NULL;
+      }
+      if ($current_value !== $new_value) {
+        return TRUE;
+      }
     }
+    return FALSE;
   }
 
   /**
@@ -566,6 +617,27 @@ class Plan extends BaseObject implements BaseObjectMetaDataInterface, BaseObject
     }
     $source = $this->get('field_plan_data_source')->value;
     return self::isValidDataSource($source) ? $source : self::DATA_SOURCE_PLAN;
+  }
+
+  /**
+   * Gets the explicit source override for prioritized metrics.
+   *
+   * Missing values inherit the general plan metric source so existing plans
+   * retain their behavior until an editor explicitly chooses an override.
+   */
+  public function getPrioritizedDataSourceOverride(): ?string {
+    if (!$this->hasField('field_plan_prioritized_source')) {
+      return NULL;
+    }
+    $source = $this->get('field_plan_prioritized_source')->value;
+    return self::isValidDataSource($source) ? $source : NULL;
+  }
+
+  /**
+   * Gets the effective source for prioritized metrics.
+   */
+  public function getEffectivePrioritizedDataSource(): string {
+    return $this->getPrioritizedDataSourceOverride() ?? $this->getPlanDataSource();
   }
 
   /**

@@ -927,11 +927,28 @@ abstract class BaseContentManager implements ContainerInjectionInterface {
           '#markup' => '<p>' . ($node->needsReview() ? $this->t('This @label has been flagged as needing a review.', $t_args) : $this->t('This @label has not been flagged as needing a review yet.', $t_args)) . '</p>',
           '#weight' => 1,
         ];
+        $reasons = $node->getReviewReasons();
+        if ($node->needsReview() && $reasons) {
+          $form['needs_review']['reasons'] = [
+            '#type' => 'item',
+            '#title' => $this->t('Review reasons'),
+            '#weight' => 2,
+            'list' => [
+              '#theme' => 'item_list',
+              '#attributes' => ['class' => ['ghi-review-reasons']],
+              '#items' => array_map(fn ($reason, $description) => [
+                '#theme' => 'ghi_review_reason',
+                '#reason' => $reason,
+                '#description' => $description,
+              ], array_keys($reasons), array_values($reasons)),
+            ],
+          ];
+        }
         $form['needs_review']['confirm'] = [
           '#type' => 'submit',
           '#value' => $node->needsReview() ? $this->t('Mark as reviewed') : $this->t('Flag for review'),
           '#submit' => [[$this, 'formNeedsReviewSubmit']],
-          '#weight' => 2,
+          '#weight' => 3,
           '#limit_validation_errors' => [],
         ];
       }
@@ -950,7 +967,11 @@ abstract class BaseContentManager implements ContainerInjectionInterface {
     $node = $form_object->getEntity();
 
     // Update based on what's new on the remote.
-    $this->updateNodeFromRemote($node);
+    if (!$this->updateNodeFromRemote($node)) {
+      $this->messenger->addError($this->t('Remote content could not be loaded. No changes were saved.'));
+      $form_state->setRebuild(TRUE);
+      return;
+    }
 
     // Save the content node, making sure that common logic is applied.
     $this->saveContentNode($node);
@@ -982,7 +1003,11 @@ abstract class BaseContentManager implements ContainerInjectionInterface {
     $node = $form_object->getEntity();
 
     // Reset the article to it's exact version in the remote system.
-    $this->updateNodeFromRemote($node, FALSE, TRUE);
+    if (!$this->updateNodeFromRemote($node, FALSE, TRUE)) {
+      $this->messenger->addError($this->t('Remote content could not be loaded. No changes were saved.'));
+      $form_state->setRebuild(TRUE);
+      return;
+    }
 
     // Save the content node, making sure that common logic is applied.
     $this->saveContentNode($node);

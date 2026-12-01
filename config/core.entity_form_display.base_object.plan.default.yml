@@ -21,6 +21,7 @@ dependencies:
     - field.field.base_object.plan.field_original_id
     - field.field.base_object.plan.field_plan_caseload
     - field.field.base_object.plan.field_plan_data_source
+    - field.field.base_object.plan.field_plan_prioritized_source
     - field.field.base_object.plan.field_plan_cluster_type
     - field.field.base_object.plan.field_plan_coordinator
     - field.field.base_object.plan.field_plan_costing
@@ -30,7 +31,6 @@ dependencies:
     - field.field.base_object.plan.field_released
     - field.field.base_object.plan.field_requirements
     - field.field.base_object.plan.field_requirements_original
-    - field.field.base_object.plan.field_requirements_updated
     - field.field.base_object.plan.field_restricted
     - field.field.base_object.plan.field_short_name
     - field.field.base_object.plan.field_subtitle
@@ -123,6 +123,7 @@ third_party_settings:
     group_plan_metrics:
       children:
         - field_plan_data_source
+        - field_plan_prioritized_source
         - field_plan_caseload
       label: 'Plan metrics'
       region: content
@@ -353,13 +354,19 @@ content:
     third_party_settings: {  }
   field_plan_caseload:
     type: ghi_plans_plan_caseload
-    weight: 10
+    weight: 11
     region: content
     settings: {  }
     third_party_settings: {  }
   field_plan_data_source:
     type: options_select
     weight: 9
+    region: content
+    settings: {  }
+    third_party_settings: {  }
+  field_plan_prioritized_source:
+    type: options_select
+    weight: 10
     region: content
     settings: {  }
     third_party_settings: {  }
@@ -478,5 +485,4 @@ content:
       placeholder: ''
     third_party_settings: {  }
 hidden:
-  field_requirements_updated: true
   langcode: true
