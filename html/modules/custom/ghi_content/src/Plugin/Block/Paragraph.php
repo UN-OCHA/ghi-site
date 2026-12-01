@@ -717,8 +717,10 @@ class Paragraph extends ContentBlockBase implements OptionalTitleBlockInterface,
 
     $content_node = NULL;
     if ($local_subarticle->isProtected() && !$local_subarticle->protectedAccess()) {
-      // No access to a protected article yet.
-      $local_subarticle->setContextNode($this->getArticlePage()->getContextNode());
+      // Standalone articles have no document or section context to inherit.
+      if ($context_node = $this->getArticlePage()?->getContextNode()) {
+        $local_subarticle->setContextNode($context_node);
+      }
       $build = [
         '#type' => 'container',
         0 => [
