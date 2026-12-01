@@ -62,8 +62,7 @@ function ghi_user_preprocess_page_title(&$variables) {
 /**
  * Implements hook_preprocess_menu().
  *
- * Add the current page url as the destination query argument to the logout
- * link in the account menu.
+ * Add return destinations to the login and logout links in the account menu.
  */
 function ghi_user_preprocess_menu(&$variables, $hook) {
   if ($hook != 'menu__account' || !array_key_exists('user.logout', $variables['items'])) {
@@ -73,6 +72,15 @@ function ghi_user_preprocess_menu(&$variables, $hook) {
   // First make sure that this menu is cached taking the destination into
   // consideration.
   $url = $variables['items']['user.logout']['url'];
+  if ($url->isRouted() && $url->getRouteName() == 'user.login') {
+    // Login can grant access to pages that anonymous users cannot view.
+    // Drupal's destination service also preserves the original URL on 403s.
+    $query = $url->getOption('query') ?? [];
+    $url->setOption('query', \Drupal::destination()->getAsArray() + $query);
+    $variables['#cache']['contexts'][] = 'url.path';
+    $variables['#cache']['contexts'][] = 'url.query_args';
+    return;
+  }
   $variables['#cache']['contexts'][] = 'url.query_args:destination';
   $current_url = \Drupal::request();
   /** @var \Drupal\Core\Render\RendererInterface $renderer */
