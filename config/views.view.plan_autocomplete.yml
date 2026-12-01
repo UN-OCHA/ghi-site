@@ -1,0 +1,280 @@
+uuid: af326345-1b67-468d-bd71-f609987bbf3e
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.base_object.field_country
+    - field.storage.base_object.field_short_name
+    - field.storage.base_object.field_year
+    - ghi_base_objects.base_object_type.plan
+  module:
+    - ghi_base_objects
+    - node
+    - user
+  enforced:
+    config:
+      - field.storage.node.field_base_object
+id: plan_autocomplete
+label: 'Plan autocomplete'
+module: views
+description: 'Find Plans by name, short name, year, or country, with the latest years first.'
+tag: ''
+base_table: base_object
+base_field: id
+display:
+  default:
+    id: default
+    display_title: Default
+    display_plugin: default
+    position: 0
+    display_options:
+      fields:
+        name:
+          id: name
+          table: base_object
+          field: name
+          relationship: none
+          entity_type: base_object
+          entity_field: name
+          plugin_id: field
+          label: ''
+          exclude: true
+          type: string
+          settings:
+            link_to_entity: false
+        field_short_name:
+          id: field_short_name
+          table: base_object__field_short_name
+          field: field_short_name
+          relationship: none
+          plugin_id: field
+          label: ''
+          exclude: true
+          type: string
+          settings:
+            link_to_entity: false
+        field_year:
+          id: field_year
+          table: base_object__field_year
+          field: field_year
+          relationship: none
+          plugin_id: field
+          label: ''
+          exclude: true
+          hide_empty: true
+          type: number_integer
+          settings:
+            thousand_separator: ''
+            prefix_suffix: false
+        field_country:
+          id: field_country
+          table: base_object__field_country
+          field: field_country
+          relationship: none
+          plugin_id: field
+          label: ''
+          exclude: true
+          hide_empty: true
+          type: entity_reference_label
+          settings:
+            link: false
+          group_column: entity_id
+          group_rows: true
+          separator: ', '
+        country_name:
+          id: country_name
+          table: base_object
+          field: name
+          relationship: field_country
+          entity_type: base_object
+          entity_field: name
+          plugin_id: field
+          label: ''
+          exclude: true
+          type: string
+          settings:
+            link_to_entity: false
+          group_column: entity_id
+        nothing:
+          id: nothing
+          table: views
+          field: nothing
+          plugin_id: custom
+          label: ''
+          alter:
+            alter_text: true
+            text: '{{ name }}{% set year = field_year|striptags|trim %}{% if year and year not in name|striptags %} · {{ year }}{% endif %}{% if field_country|striptags|trim %} · {{ field_country }}{% endif %}'
+      pager:
+        type: none
+        options:
+          offset: 0
+      access:
+        type: perm
+        options:
+          perm: 'access content'
+      cache:
+        type: none
+      sorts:
+        field_year_value:
+          id: field_year_value
+          table: base_object__field_year
+          field: field_year_value
+          plugin_id: standard
+          order: DESC
+        name:
+          id: name
+          table: base_object
+          field: name
+          entity_type: base_object
+          entity_field: name
+          plugin_id: standard
+          order: ASC
+        id:
+          id: id
+          table: base_object
+          field: id
+          entity_type: base_object
+          entity_field: id
+          plugin_id: standard
+          order: ASC
+      filters:
+        type:
+          id: type
+          table: base_object
+          field: type
+          entity_type: base_object
+          entity_field: type
+          plugin_id: bundle
+          value:
+            plan: plan
+      style:
+        type: default
+      row:
+        type: fields
+      query:
+        type: views_query
+      relationships:
+        field_country:
+          id: field_country
+          table: base_object__field_country
+          field: field_country
+          plugin_id: standard
+          required: false
+      group_by: true
+      display_extenders: {  }
+    cache_metadata:
+      max-age: -1
+      contexts:
+        - 'languages:language_content'
+        - 'languages:language_interface'
+        - user.permissions
+      tags:
+        - 'config:field.storage.base_object.field_country'
+        - 'config:field.storage.base_object.field_short_name'
+        - 'config:field.storage.base_object.field_year'
+  available_for_section:
+    id: available_for_section
+    display_title: 'Plans without a Section'
+    display_plugin: entity_reference
+    position: 2
+    display_options:
+      filters:
+        type:
+          id: type
+          table: base_object
+          field: type
+          entity_type: base_object
+          entity_field: type
+          plugin_id: bundle
+          value:
+            plan: plan
+        nid:
+          id: nid
+          table: node_field_data
+          field: nid
+          relationship: reverse__node__field_base_object
+          entity_type: node
+          entity_field: nid
+          plugin_id: numeric
+          operator: empty
+      filter_groups:
+        operator: AND
+        groups:
+          1: AND
+      style:
+        type: entity_reference
+        options:
+          search_fields:
+            name: name
+            field_short_name: field_short_name
+            field_year: field_year
+            country_name: country_name
+      row:
+        type: entity_reference
+        options:
+          default_field_elements: false
+          inline: {  }
+          separator: ' · '
+          hide_empty: true
+      defaults:
+        relationships: false
+        filters: false
+        filter_groups: false
+      relationships:
+        field_country:
+          id: field_country
+          table: base_object__field_country
+          field: field_country
+          plugin_id: standard
+          required: false
+        reverse__node__field_base_object:
+          id: reverse__node__field_base_object
+          table: base_object
+          field: reverse__node__field_base_object
+          relationship: none
+          entity_type: base_object
+          plugin_id: entity_reverse
+          required: false
+      display_extenders: {  }
+    cache_metadata:
+      max-age: -1
+      contexts:
+        - 'languages:language_content'
+        - 'languages:language_interface'
+        - user.permissions
+      tags:
+        - 'config:field.storage.base_object.field_country'
+        - 'config:field.storage.base_object.field_short_name'
+        - 'config:field.storage.base_object.field_year'
+  entity_reference:
+    id: entity_reference
+    display_title: 'Entity Reference'
+    display_plugin: entity_reference
+    position: 1
+    display_options:
+      style:
+        type: entity_reference
+        options:
+          search_fields:
+            name: name
+            field_short_name: field_short_name
+            field_year: field_year
+            country_name: country_name
+      row:
+        type: entity_reference
+        options:
+          default_field_elements: false
+          inline: {  }
+          separator: ' · '
+          hide_empty: true
+      display_extenders: {  }
+    cache_metadata:
+      max-age: -1
+      contexts:
+        - 'languages:language_content'
+        - 'languages:language_interface'
+        - user.permissions
+      tags:
+        - 'config:field.storage.base_object.field_country'
+        - 'config:field.storage.base_object.field_short_name'
+        - 'config:field.storage.base_object.field_year'

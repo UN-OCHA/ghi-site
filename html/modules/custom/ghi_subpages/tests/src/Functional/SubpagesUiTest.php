@@ -68,8 +68,10 @@ class SubpagesUiTest extends BrowserTestBase {
     $this->drupalGet('/admin/content');
     $assert_session = $this->assertSession();
     $assert_session->pageTextContains($section->label());
-    $assert_session->elementExists('css', 'a[href="/node/' . $section->id() . '/pages"]');
-    $assert_session->elementTextEquals('css', 'a[href="/node/' . $section->id() . '/pages"]', 'Subpages');
+    // The content View adds a destination query to operation links.
+    $assert_session->linkExists('Subpages');
+    $subpages_link = $this->getSession()->getPage()->findLink('Subpages');
+    $this->assertSame('/node/' . $section->id() . '/pages', parse_url($subpages_link->getAttribute('href'), PHP_URL_PATH));
 
     $this->drupalGet($section->toUrl('edit-form'));
     $assert_session->pageTextContains('Edit Section ' . $section->label());

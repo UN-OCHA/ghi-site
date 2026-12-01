@@ -2,9 +2,12 @@
 
 namespace Drupal\ghi_sections\Form;
 
+use Drupal\Core\Field\WidgetInterface;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Render\Element\Textfield;
 use Drupal\ghi_form_elements\Form\NodeWizardBase;
 use Drupal\ghi_sections\Entity\Section;
+use Drupal\hpc_common\Helpers\TaxonomyHelper;
 use Drupal\node\NodeInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -47,22 +50,19 @@ class SectionWizard extends NodeWizardBase {
   /**
    * {@inheritdoc}
    */
-  public function buildForm(array $form, FormStateInterface $form_state, ?NodeInterface $node = NULL) {
+  public function buildForm(array $form, FormStateInterface $form_state, ?NodeInterface $node = NULL, string $base_object_type = 'plan') {
     $form = parent::buildForm($form, $form_state, $node);
 
     $base_object_types = $this->sectionManager->getAvailableBaseObjectTypes();
-    if (!$base_object_types) {
+    $base_object_type = $base_object_types[$base_object_type] ?? NULL;
+    if (!$base_object_type) {
       // Bail out if there are no base objects.
       $this->messenger()->addError($this->t('No base objects available to create a section.'));
       return $form;
     }
-    $base_object_type = $this->getSubmittedBaseObjectType($form_state);
-
+    $needs_year = $base_object_type->needsYearForDataRetrieval();
     // And also get the base object in case it has already been submitted.
     $base_object = $this->getSubmittedBaseObject($form_state);
-
-    // See if this needs a year.
-    $needs_year = $this->needsYear($form_state);
 
     // Get the team options.
     $team_options = $this->getTeamOptions($form_state);
@@ -74,7 +74,6 @@ class SectionWizard extends NodeWizardBase {
 
     // Define our steps.
     $steps = array_values(array_filter([
-      'type',
       'base_object',
       $needs_year ? 'year' : NULL,
       'tags',
@@ -95,35 +94,33 @@ class SectionWizard extends NodeWizardBase {
     }
     $form_state->set('step', $step);
 
-    // Select the base object type.
-    $form['type'] = [
-      '#type' => 'select',
-      '#title' => $this->t('Section type'),
-      '#description' => $this->t('Select a section type.'),
-      '#options' => array_map(function ($type) {
-        return $type->label();
-      }, $base_object_types),
-      '#default_value' => $base_object_type ? $base_object_type->id() : NULL,
-      '#disabled' => $step > 0,
-    ];
-
     // Select the base object.
     $form['base_object'] = [
       '#type' => 'entity_autocomplete',
       '#target_type' => 'base_object',
-      '#title' => $this->t('Base object'),
-      '#description' => $this->t('Select a base object for this section.'),
+      '#title' => $base_object_type->label(),
+      '#description' => $base_object_type->id() === 'plan' ? $this->t('Search by name, short name, year, or country. Plans that already have a section are not listed.') : $this->t('Select a country for this section.'),
       '#default_value' => $base_object,
-      '#tags' => TRUE,
+      '#selection_handler' => 'default',
       '#selection_settings' => [
-        'target_bundles' => $base_object_type ? [$base_object_type->id()] : NULL,
+        'target_bundles' => [$base_object_type->id()],
+        'sort' => ['field' => 'name', 'direction' => 'ASC'],
       ],
-      '#disabled' => $step > 1,
+      '#disabled' => $step > array_flip($steps)['base_object'],
       '#required' => TRUE,
-      '#access' => $step > 0 && $base_object_type,
     ];
+    if ($base_object_type->id() === 'plan') {
+      // The View owns Plan search fields, suggestion labels, and year ordering.
+      $form['base_object']['#selection_handler'] = 'views';
+      $form['base_object']['#selection_settings'] = [
+        'view' => [
+          'view_name' => 'plan_autocomplete',
+          'display_name' => 'available_for_section',
+          'arguments' => [],
+        ],
+      ];
+    }
 
-    // Add the year if appropriate.
     $form['year'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Year'),
@@ -134,42 +131,39 @@ class SectionWizard extends NodeWizardBase {
       '#access' => $needs_year && $step >= array_flip($steps)['year'],
     ];
 
-    $tag_ids = $this->getSubmittedTagIds($form_state);
-    $tags = $this->getEntityReferenceFieldItemList(Section::BUNDLE, 'field_tags', $tag_ids ?? []);
-
-    // Add the team selector.
-    $form['tags'] = [
-      '#type' => 'entity_autocomplete_active_tags',
+    $tags = $this->getEntityReferenceFieldItemList(Section::BUNDLE, 'field_tags', []);
+    $form['tags'] = $this->getTagWidget()->formElement($tags, 0, [
       '#title' => $this->t('Tags'),
-      '#description' => $this->t('Select the tags associated with this section. This controls the content that will be available.'),
-      '#target_type' => 'taxonomy_term',
-      '#selection_handler' => 'default',
-      '#selection_settings' => [
-        'target_bundles' => ['tags'],
-      ],
-      '#autocreate' => [
-        'bundle' => 'tags',
-        'uid' => $this->currentUser()->id(),
-      ],
-      '#tags' => TRUE,
-      '#default_value' => $tags->referencedEntities(),
-      '#required' => TRUE,
-      '#disabled' => $step > array_flip($steps)['tags'],
-      '#access' => $step >= array_flip($steps)['tags'],
-      '#attached' => [
-        'library' => ['ghi_form_elements/active_tags'],
-      ],
-      '#element_validate' => ['ghi_form_elements_entity_autocomplete_active_tags_element_validate'],
-      '#maxlength' => 512,
-    ];
+      '#description' => $this->t('Select existing tags or enter new tags. This controls the content that will be available.'),
+    ], $form, $form_state);
+    // Keep the widget's raw input across steps: new tags have no IDs to render
+    // as referenced entities until the Section is saved.
+    $form['tags']['#value_callback'] = [Textfield::class, 'valueCallback'];
+    $form['tags']['#default_value'] = $form_state->getValue('tags', '[]');
+    $form['tags']['#required'] = TRUE;
+    $form['tags']['#disabled'] = $step > array_flip($steps)['tags'];
+    $form['tags']['#access'] = $step >= array_flip($steps)['tags'];
+    $form['tags']['#attached']['library'][] = 'ghi_form_elements/active_tags';
+    $form['tags']['#element_validate'] = [[$this, 'validateTags']];
 
     // Add the team selector.
+    $team_id = $form_state->getValue('team');
+    if (!$form_state->hasValue('team')) {
+      $user = $this->entityTypeManager->getStorage('user')->load($this->currentUser()->id());
+      $user_team_id = $user?->hasField('field_team') ? $user->get('field_team')->target_id : NULL;
+      if (!isset($team_options[$user_team_id])) {
+        // Global team is taxonomy data, identified by its stored name.
+        $user_team_id = TaxonomyHelper::loadTermByName('Global team', 'team')?->id();
+      }
+      $team_id = isset($team_options[$user_team_id]) ? $user_team_id : NULL;
+    }
     $form['team'] = [
       '#type' => 'select',
       '#title' => $this->t('Team'),
       '#options' => $team_options,
+      '#empty_value' => '',
       '#description' => $this->t('Select the team that will be responsible for this section.'),
-      '#default_value' => $form_state->getValue('team'),
+      '#default_value' => $team_id,
       '#required' => TRUE,
       '#disabled' => $step > array_flip($steps)['team'],
       '#access' => $step >= array_flip($steps)['team'],
@@ -187,7 +181,6 @@ class SectionWizard extends NodeWizardBase {
     if ($needs_year) {
       $form['title']['#default_value'] .= ' ' . $form_state->getValue('year');
     }
-
     $form['actions'] = [
       '#type' => 'actions',
     ];
@@ -197,7 +190,6 @@ class SectionWizard extends NodeWizardBase {
         '#type' => 'button',
         '#value' => $this->t('Back'),
         '#limit_validation_errors' => array_filter([
-          $step > array_flip($steps)['type'] ? ['type'] : NULL,
           $step > array_flip($steps)['base_object'] ? ['base_object'] : NULL,
           $step > array_flip($steps)['tags'] ? ['tags'] : NULL,
           $needs_year && $step > array_flip($steps)['year'] ? ['year'] : NULL,
@@ -240,30 +232,22 @@ class SectionWizard extends NodeWizardBase {
   public function validateForm(array &$form, FormStateInterface $form_state) {
     parent::validateForm($form, $form_state);
 
-    $values = array_intersect_key($form_state->getValues(), array_flip([
-      'year',
-      'team',
-      'title',
-    ]));
-
     $action = self::getActionFromFormState($form_state);
     $base_object = $this->getSubmittedBaseObject($form_state);
 
-    if ($action != 'back' && $form_state->get('step') > 0 && $this->baseObjectComplete($form_state)) {
-      $section = $this->sectionManager->loadSectionForBaseObject($base_object, $base_object->needsYear() ? $values['year'] : NULL);
+    $year = $form_state->getValue('year');
+    if ($action != 'back' && $base_object && (!$base_object->needsYear() || $year)) {
+      $section = $this->sectionManager->loadSectionForBaseObject($base_object, $base_object->needsYear() ? $year : NULL);
       if ($section) {
-        if ($this->needsYear($form_state)) {
-          $form_state->setErrorByName('year', $this->t('A section based on @type <em>@label</em> and year <em>@year</em> already exists.', [
-            '@type' => strtolower($section->field_base_object->entity->type->entity->label()),
-            '@label' => $section->field_base_object->entity->label(),
-            '@year' => $values['year'],
-          ]));
+        $arguments = [
+          '@type' => strtolower($base_object->type->entity->label()),
+          '@label' => $base_object->label(),
+        ];
+        if ($base_object->needsYear()) {
+          $form_state->setErrorByName('year', $this->t('A section based on @type <em>@label</em> and year <em>@year</em> already exists.', $arguments + ['@year' => $year]));
         }
         else {
-          $form_state->setErrorByName('base_object', $this->t('A section based on @type <em>@label</em> already exists.', [
-            '@type' => strtolower($section->field_base_object->entity->type->entity->label()),
-            '@label' => $section->field_base_object->entity->label(),
-          ]));
+          $form_state->setErrorByName('base_object', $this->t('A section based on @type <em>@label</em> already exists.', $arguments));
         }
       }
     }
@@ -282,9 +266,8 @@ class SectionWizard extends NodeWizardBase {
 
     $base_object = $this->getSubmittedBaseObject($form_state);
 
-    // Since we are using the active tags module now, we need to transform the
-    // submitted value for the tags.
-    $values['tags'] = $this->getSubmittedTagIds($form_state);
+    // Entity reference field presave saves any new tags with the Section.
+    $values['tags'] = $form_state->get('section_tags');
 
     // Clear the error messages.
     $this->messenger()->deleteAll();
@@ -302,90 +285,85 @@ class SectionWizard extends NodeWizardBase {
   }
 
   /**
-   * See if the base object is complete.
-   *
-   * @param \Drupal\Core\Form\FormStateInterface $form_state
-   *   The form state object.
-   *
-   * @return bool
-   *   TRUE if the base object is complete, FALSE otherwhise.
-   */
-  private function baseObjectComplete(FormStateInterface $form_state) {
-    $base_object_type = $this->getSubmittedBaseObjectType($form_state);
-    $base_object = $this->getSubmittedBaseObject($form_state);
-    return $base_object && $base_object_type && (!$base_object_type->needsYearForDataRetrieval() || $form_state->getValue('year'));
-  }
-
-  /**
-   * See if the section to be created needs a year.
-   *
-   * @param \Drupal\Core\Form\FormStateInterface $form_state
-   *   The form state object.
-   *
-   * @return bool
-   *   TRUE if the section needs a year, FALSE otherwhise.
-   */
-  private function needsYear(FormStateInterface $form_state) {
-    $base_object_type = $this->getSubmittedBaseObjectType($form_state);
-    if (!$base_object_type) {
-      return FALSE;
-    }
-    return $base_object_type->needsYearForDataRetrieval();
-  }
-
-  /**
-   * Get the submitted base object type.
-   *
-   * @param \Drupal\Core\Form\FormStateInterface $form_state
-   *   The form state object.
-   *
-   * @return \Drupal\ghi_base_objects\Entity\BaseObjectTypeInterface
-   *   The base object if one has been submitted already.
-   */
-  private function getSubmittedBaseObjectType(FormStateInterface $form_state) {
-    /** @var \Drupal\ghi_base_objects\Entity\BaseObjectTypeInterface $entity*/
-    $base_object_type = NULL;
-    if ($form_state->hasValue('type')) {
-      $base_object_type = $this->entityTypeManager->getStorage('base_object_type')->load($form_state->getValue('type'));
-    }
-    return $base_object_type;
-  }
-
-  /**
    * Get the submitted base object.
    *
    * @param \Drupal\Core\Form\FormStateInterface $form_state
    *   The form state object.
    *
-   * @return \Drupal\ghi_base_objects\Entity\BaseObjectInterface
+   * @return \Drupal\ghi_base_objects\Entity\BaseObjectInterface|null
    *   The base object if one has been submitted already.
    */
   private function getSubmittedBaseObject(FormStateInterface $form_state) {
-    /** @var \Drupal\ghi_base_objects\Entity\BaseObjectInterface $entity*/
-    $base_object = NULL;
-    if ($form_state->hasValue('base_object')) {
-      $base_object = $this->entityTypeManager->getStorage('base_object')->load($form_state->getValue('base_object')[0]['target_id']);
-    }
-    return $base_object;
+    $target_id = $form_state->getValue('base_object');
+    return $target_id ? $this->entityTypeManager->getStorage('base_object')->load($target_id) : NULL;
   }
 
   /**
-   * Get the submitted tag ids.
+   * Validates tag input using the edit widget and field constraints.
    *
+   * @param array $element
+   *   The tag element.
    * @param \Drupal\Core\Form\FormStateInterface $form_state
    *   The form state object.
-   *
-   * @return int[]
-   *   An array of tag ids.
+   * @param array $form
+   *   The complete form.
    */
-  private function getSubmittedTagIds(FormStateInterface $form_state) {
-    $submitted_tags = $form_state->getValue('tags');
-    if (is_array($submitted_tags)) {
-      return $submitted_tags;
+  public function validateTags(array &$element, FormStateInterface $form_state, array &$form): void {
+    if (!$element['#access']) {
+      return;
     }
-    return array_map(function ($item) {
-      return $item->value;
-    }, json_decode($form_state->getValue('tags') ?: '') ?? []);
+    $form_state->set('section_tags', []);
+    $value = $form_state->getValue('tags');
+    try {
+      $input = is_string($value) ? json_decode($value, TRUE, 512, JSON_THROW_ON_ERROR) : NULL;
+    }
+    catch (\JsonException) {
+      $input = NULL;
+    }
+    if (!is_array($input) || !array_is_list($input)) {
+      $form_state->setError($element, $this->t('The selected tags are invalid. Please select or enter the tags again.'));
+      return;
+    }
+    // The widget accepts existing IDs or names for new tags, not arbitrary
+    // JSON shapes. Check those before handing the input to its converter.
+    foreach ($input as $item) {
+      $valid = is_array($item) && (isset($item['entity_id'])
+        ? filter_var($item['entity_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== FALSE
+        : isset($item['value']) && is_string($item['value']) && trim($item['value']) !== '');
+      if (!$valid) {
+        $form_state->setError($element, $this->t('The selected tags are invalid. Please select or enter the tags again.'));
+        return;
+      }
+    }
+
+    $values = $this->getTagWidget()->massageFormValues($value, $form, $form_state);
+    $tags = $this->getEntityReferenceFieldItemList(Section::BUNDLE, 'field_tags', $values);
+    $tags->filterEmptyItems();
+    if ($tags->isEmpty()) {
+      $form_state->setError($element, $this->t('Select or create at least one tag.'));
+      return;
+    }
+    foreach ($tags->validate() as $violation) {
+      $form_state->setError($element, $violation->getMessage());
+    }
+    foreach ($tags->referencedEntities() as $tag) {
+      if ($tag->isNew()) {
+        foreach ($tag->validate() as $violation) {
+          $form_state->setError($element, $violation->getMessage());
+        }
+      }
+    }
+    $form_state->set('section_tags', $tags->getValue());
+  }
+
+  /**
+   * Gets the tag widget configured for editing Sections.
+   *
+   * @return \Drupal\Core\Field\WidgetInterface
+   *   The tag widget.
+   */
+  private function getTagWidget(): WidgetInterface {
+    return $this->entityTypeManager->getStorage('entity_form_display')->load('node.section.default')->getRenderer('field_tags');
   }
 
 }
