@@ -1,0 +1,7 @@
+<section class="ghi-gho-summary" aria-label="{{ 'Publication status'|t }}">
+  {% if status %}
+    {{ include('ghi_gho:publication-status', {state: published ? 'published' : 'draft', label: status}, with_context = false) }}
+  {% endif %}
+  <p class="ghi-gho-summary__description">{{ description }}</p>
+  <p class="ghi-gho-summary__changed">{{ changed }}</p>
+</section>

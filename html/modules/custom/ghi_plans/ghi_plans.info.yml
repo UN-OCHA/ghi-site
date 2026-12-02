@@ -9,6 +9,7 @@ interface translation project: ghi_plans
 interface translation server pattern: modules/custom/ghi_plans/translations/%language.po
 
 dependencies:
+  - ghi_gho:ghi_gho
   - hpc_api:hpc_api
   - ghi_base_objects:ghi_base_objects
   - migrate_plus:migrate_plus

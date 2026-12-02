@@ -10,7 +10,10 @@ use Drupal\Core\Link;
 use Drupal\Core\Plugin\Context\Context;
 use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\ghi_blocks\Plugin\Block\GlobalPage\HistoricalTrends;
+use Drupal\ghi_gho\Entity\GhoYear;
 use Drupal\ghi_homepage\Entity\Homepage;
+use Drupal\ghi_plans\ApiObjects\Partials\PlanOverviewPlan;
+use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Plugin\FabricQuery\PlanOverviewQuery;
 use Drupal\hpc_api\Query\FabricQueryManager;
 use Drupal\hpc_downloads\DownloadMethods\Excel;
@@ -20,18 +23,25 @@ use Drupal\node\Entity\NodeType;
 use Drupal\page_manager\PageInterface;
 use Drupal\Tests\ghi_blocks\Kernel\PlanBlockKernelTestBase;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests historical plan totals with published homepage overrides.
- *
- * @group ghi_blocks
  */
+#[Group('ghi_blocks')]
 class HistoricalTrendsTest extends PlanBlockKernelTestBase {
 
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['ghi_homepage', 'hpc_downloads', 'phpexcel'];
+
+  /**
+   * Plan fixtures whose real publication policy controls the overview result.
+   *
+   * @var \Drupal\ghi_plans\Entity\Plan[][]
+   */
+  private array $plansByYear = [];
 
   /**
    * {@inheritdoc}
@@ -312,6 +322,60 @@ class HistoricalTrendsTest extends PlanBlockKernelTestBase {
   }
 
   /**
+   * Tests publication removes empty years without hiding actual zero figures.
+   */
+  public function testGhoPublicationControlsYearRows(): void {
+    $homepage_2026 = $this->createHomepage(2026);
+    $this->createHomepage(2027, ['people_in_need' => ['use_custom_value' => 1, 'custom_value' => '12345']]);
+    $zeroes = array_fill_keys([
+      'people_in_need', 'people_target', 'prioritized_target',
+      'total_requirements', 'prioritized_requirements', 'total_funding',
+      'funding_progress',
+    ], ['use_custom_value' => 1, 'custom_value' => '0']);
+    $homepage_2028 = $this->createHomepage(2028, $zeroes);
+    $this->createField('base_object', 'plan', 'string', 'field_plan_data_source', 'Metric source');
+    foreach ([2026 => Plan::DATA_SOURCE_GHO, 2027 => Plan::DATA_SOURCE_GHO, 2028 => Plan::DATA_SOURCE_PLAN] as $year => $source) {
+      $plan = $this->createPlanBaseObject(['field_year' => $year, 'field_plan_data_source' => $source]);
+      $this->plansByYear[$year] = [$plan];
+    }
+    GhoYear::create(['year' => 2026, 'status' => TRUE])->save();
+    $gho_year = GhoYear::create(['year' => 2027]);
+    $gho_year->save();
+
+    $block = $this->createHistoricalTrendsBlock(['end_year' => 2028]);
+    $build = $block->buildContent();
+    $this->assertSame([2028, 2026], array_column(array_column($build['#rows'], 'year'), 'export_value'));
+    foreach (array_keys($zeroes) as $type) {
+      $this->assertEquals(0, $build['#rows'][0][$type]['export_value']);
+    }
+    $this->assertEquals($build['#rows'], $block->buildDownloadData()['rows']);
+    $this->assertContains('gho_year_list', $build['#cache']['tags']);
+    $cache = $this->container->get('cache.default');
+    $cache->set('historical_trends_test', $build, -1, $build['#cache']['tags']);
+
+    $gho_year->setPublished()->save();
+    $this->assertFalse($cache->get('historical_trends_test'));
+    $build = $block->buildContent();
+    $this->assertSame([2028, 2027, 2026], array_column(array_column($build['#rows'], 'year'), 'export_value'));
+    $this->assertSame(12345, $build['#rows'][1]['people_in_need']['export_value']);
+    $this->assertEquals($build['#rows'], $block->buildDownloadData()['rows']);
+    $cache->set('historical_trends_test', $build, -1, $build['#cache']['tags']);
+
+    $gho_year->setUnpublished()->save();
+    $this->assertFalse($cache->get('historical_trends_test'));
+    $build = $block->buildContent();
+    $this->assertSame([2028, 2026], array_column(array_column($build['#rows'], 'year'), 'export_value'));
+    $this->assertEquals($build['#rows'], $block->buildDownloadData()['rows']);
+
+    $homepage_2026->setUnpublished()->save();
+    $homepage_2028->setUnpublished()->save();
+    $build = $block->buildContent();
+    $this->assertSame([], $build['#rows']);
+    $this->assertContains('gho_year_list', $build['#cache']['tags']);
+    $this->assertContains('plan:source', $build['#cache']['tags']);
+  }
+
+  /**
    * Creates a trends block anchored to 2026.
    *
    * @param array $configuration
@@ -420,7 +484,13 @@ class HistoricalTrendsTest extends PlanBlockKernelTestBase {
       'target_custom' => 0,
     ]);
     $query->method('getNumberOfGhoCountries')->willReturn(0);
-    $query->method('getGhoPlans')->willReturn([]);
+    $query->method('getGhoPlans')->willReturnCallback(function () use ($query): array {
+      if (!array_key_exists($query->getYear(), $this->plansByYear)) {
+        return [$this->createMock(PlanOverviewPlan::class)];
+      }
+      $plans = array_filter($this->plansByYear[$query->getYear()], fn (Plan $plan): bool => $this->container->get('ghi_plans.publication')->isAllowed($plan));
+      return array_map(fn (Plan $plan) => $this->createMock(PlanOverviewPlan::class), $plans);
+    });
     $query->setCacheTags(['plan:source']);
     return $query;
   }

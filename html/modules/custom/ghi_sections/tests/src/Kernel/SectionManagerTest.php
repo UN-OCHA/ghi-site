@@ -45,6 +45,7 @@ class SectionManagerTest extends KernelTestBase {
     'hpc_api',
     'hpc_common',
     'ghi_base_objects',
+    'ghi_gho',
     'ghi_plans',
     'ghi_sections',
   ];

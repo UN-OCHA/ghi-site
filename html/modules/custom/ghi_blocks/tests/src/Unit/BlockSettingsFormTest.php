@@ -17,13 +17,12 @@ use PHPUnit\Framework\Attributes\Group;
 class BlockSettingsFormTest extends UnitTestCase {
 
   /**
-   * Tests that the global safety switch is exposed with its stored value.
+   * Tests that publication is managed independently of block settings.
    */
-  public function testCaseloadTrendsSetting(): void {
+  public function testPublicationIsSeparateFromBlockSettings(): void {
     $config = $this->createMock(Config::class);
-    $config->expects($this->exactly(2))->method('get')->willReturnMap([
+    $config->expects($this->once())->method('get')->willReturnMap([
       ['lazy_load', TRUE],
-      ['caseload_trends_include_unreleased_gho', FALSE],
     ]);
     $config_factory = $this->createMock(ConfigFactoryInterface::class);
     $config_factory->expects($this->once())->method('getEditable')->with('ghi_blocks.block_settings')->willReturn($config);
@@ -43,7 +42,7 @@ class BlockSettingsFormTest extends UnitTestCase {
     $build = $form->buildForm([], new FormState());
 
     $this->assertTrue($build['lazy_load']['#default_value']);
-    $this->assertFalse($build['caseload_trends_include_unreleased_gho']['#default_value']);
+    $this->assertArrayNotHasKey('caseload_trends_include_unreleased_gho', $build);
   }
 
 }
