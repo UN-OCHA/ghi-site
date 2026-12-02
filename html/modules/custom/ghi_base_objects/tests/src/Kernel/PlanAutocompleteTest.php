@@ -128,6 +128,8 @@ class PlanAutocompleteTest extends KernelTestBase {
       $this->assertSame($plan->id(), EntityAutocomplete::extractEntityIdFromAutocompleteInput($matches[0]['value']));
       $this->assertStringContainsString('2027', (string) $matches[0]['label']);
       $this->assertStringContainsString('Afghanistan, Pakistan', (string) $matches[0]['label']);
+      $this->assertStringContainsString('Year: 2027', strip_tags((string) $matches[0]['label']));
+      $this->assertStringContainsString('Countries: Afghanistan, Pakistan', strip_tags((string) $matches[0]['label']));
       $this->assertStringNotContainsString('<script>', (string) $matches[0]['label']);
     }
     $this->assertSame([], $this->getMatches('No matching Plan'));
@@ -135,6 +137,7 @@ class PlanAutocompleteTest extends KernelTestBase {
     $plan->set('name', 'Regional response 2027')->save();
     $matches = $this->getMatches('Regional response');
     $this->assertSame(1, substr_count((string) $matches[0]['label'], '2027'));
+    $this->assertStringNotContainsString('Year:', strip_tags((string) $matches[0]['label']));
 
     $handler = $this->container->get('plugin.manager.entity_reference_selection')->getInstance([
       'target_type' => 'base_object',

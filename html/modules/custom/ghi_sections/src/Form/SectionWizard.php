@@ -176,6 +176,7 @@ class SectionWizard extends NodeWizardBase {
       '#type' => 'textfield',
       '#title' => $this->t('Title'),
       '#description' => $this->t('Optional: Change the title for this section.'),
+      '#maxlength' => $this->entityFieldManager->getFieldDefinitions('node', $this->getBundle())['title']->getSetting('max_length'),
       '#default_value' => $base_object ? $base_object->label() : NULL,
       '#required' => TRUE,
       '#access' => $step >= array_flip($steps)['title'],

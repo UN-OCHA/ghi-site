@@ -172,6 +172,7 @@ class CustomSubpageWizard extends FormBase {
     // Select the base object.
     $form['section'] = [
       '#type' => 'entity_autocomplete',
+      '#maxlength' => NULL,
       '#target_type' => 'node',
       '#title' => $this->t('Section'),
       '#description' => $this->t('Select the section to which the custom subpage will be added.'),
@@ -191,6 +192,7 @@ class CustomSubpageWizard extends FormBase {
       '#type' => 'textfield',
       '#title' => $this->t('Title'),
       '#description' => $this->t('Set the title for this custom subpage'),
+      '#maxlength' => $fields['title']->getSetting('max_length'),
       '#default_value' => NULL,
       '#required' => TRUE,
       '#access' => $step >= array_flip($steps)['title'],

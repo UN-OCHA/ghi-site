@@ -622,6 +622,7 @@ class PlanTable extends GHIBlockBase implements FrontendTableBlockInterface, HPC
         'plan_name' => $this->t('Plan name'),
         'link' => [
           '#type' => 'entity_autocomplete',
+          '#maxlength' => NULL,
           '#title' => $this->t('Link'),
           '#target_type' => 'node',
           '#tags' => TRUE,

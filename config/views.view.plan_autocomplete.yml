@@ -103,7 +103,7 @@ display:
           label: ''
           alter:
             alter_text: true
-            text: '{{ name }}{% set year = field_year|striptags|trim %}{% if year and year not in name|striptags %} · {{ year }}{% endif %}{% if field_country|striptags|trim %} · {{ field_country }}{% endif %}'
+            text: '<span class="ghi-autocomplete-suggestion"><span class="ghi-autocomplete-suggestion__title">{{ name }}</span>{% set year = field_year|striptags|trim %}{% set show_year = year and year not in name|striptags %}{% set countries = field_country|striptags|trim %}{% if show_year or countries %} <span class="ghi-autocomplete-suggestion__metadata">{% if show_year %}{{ "Year"|t }}: {{ year }}{% if countries %} · {% endif %}{% endif %}{% if countries %}{{ "Countries"|t }}: {{ field_country }}{% endif %}</span>{% endif %}</span>'
       pager:
         type: none
         options:

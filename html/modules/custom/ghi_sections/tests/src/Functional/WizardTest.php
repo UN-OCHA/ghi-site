@@ -370,6 +370,76 @@ class WizardTest extends BrowserTestBase {
   }
 
   /**
+   * Tests filtering with valid selected-tag metadata exceeding 512 characters.
+   */
+  public function testLongExposedTagFilter(): void {
+    $tags = [];
+    $input = [];
+    for ($i = 0; $i < 6; $i++) {
+      $tag = Term::create(['vid' => 'tags', 'name' => 'Response topic ' . str_repeat('a', 60) . $i]);
+      $tag->save();
+      $tags[] = ['target_id' => $tag->id()];
+      $input[] = ['value' => $tag->id(), 'entity_id' => $tag->id(), 'label' => $tag->label()];
+    }
+    $input = json_encode($input);
+    $this->assertGreaterThan(512, mb_strlen($input));
+    $this->drupalCreateNode(['type' => 'section', 'title' => 'Matching section', 'field_tags' => $tags]);
+    $this->drupalCreateNode(['type' => 'section', 'title' => 'Unmatched section']);
+    View::create([
+      'id' => 'autocomplete_filter_test',
+      'label' => 'Autocomplete filter test',
+      'base_table' => 'node_field_data',
+      'base_field' => 'nid',
+      'display' => [
+        'default' => [
+          'id' => 'default',
+          'display_plugin' => 'default',
+          'display_options' => [
+            'access' => ['type' => 'none'],
+            'pager' => ['type' => 'none'],
+            'fields' => [
+              'title' => [
+                'id' => 'title',
+                'table' => 'node_field_data',
+                'field' => 'title',
+                'plugin_id' => 'field',
+                'entity_type' => 'node',
+                'entity_field' => 'title',
+              ],
+            ],
+            'filters' => [
+              'tags' => [
+                'id' => 'field_tags_target_id',
+                'table' => 'node__field_tags',
+                'field' => 'field_tags_target_id',
+                'plugin_id' => 'taxonomy_index_tid',
+                'operator' => 'or',
+                'value' => [],
+                'exposed' => TRUE,
+                'expose' => ['identifier' => 'tags', 'label' => 'Tags', 'multiple' => TRUE],
+                'type' => 'textfield',
+                'vid' => 'tags',
+              ],
+            ],
+          ],
+        ],
+        'page' => [
+          'id' => 'page',
+          'display_plugin' => 'page',
+          'display_options' => ['path' => 'autocomplete-filter-test'],
+        ],
+      ],
+    ])->save();
+    $this->container->get('router.builder')->rebuild();
+    $this->drupalGet('/autocomplete-filter-test');
+    $this->assertSession()->pageTextContains('Unmatched section');
+    $this->submitForm(['tags' => $input], 'Apply');
+    $this->assertSession()->pageTextContains('Matching section');
+    $this->assertSession()->pageTextNotContains('Unmatched section');
+    $this->assertSession()->pageTextNotContains('cannot be longer');
+  }
+
+  /**
    * Setup content types and content for these tests.
    */
   private function setupContent() {
