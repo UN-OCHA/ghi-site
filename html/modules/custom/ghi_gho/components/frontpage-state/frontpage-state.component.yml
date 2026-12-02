@@ -1,0 +1,30 @@
+name: GHO frontpage state
+status: stable
+props:
+  type: object
+  properties:
+    year:
+      type: string
+    container_status:
+      type: string
+    container_published:
+      type: boolean
+    container_description:
+      type: string
+    configured_year:
+      type: string
+    displayed_year:
+      type: string
+    fallback:
+      type: boolean
+    frontpage_description:
+      type: string
+    notice:
+      type: string
+slots:
+  messages:
+    title: Publication feedback
+  container_actions:
+    title: Homepage container actions
+  frontpage_actions:
+    title: Frontpage actions

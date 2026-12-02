@@ -26,6 +26,7 @@ dependencies:
     - ghi_base_objects
     - ghi_blocks
     - ghi_content
+    - ghi_gho
     - layout_builder
     - layout_builder_ipe
     - node
@@ -87,6 +88,7 @@ permissions:
   - 'edit own progress content'
   - 'edit own response content'
   - 'edit own section content'
+  - 'manage gho publication'
   - 'publish any node type article'
   - 'publish any node type custom_subpage'
   - 'publish any node type document'

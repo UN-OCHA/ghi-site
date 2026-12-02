@@ -1,0 +1,4 @@
+entity.gho_year.canonical:
+  title: 'Overview'
+  route_name: entity.gho_year.canonical
+  base_route: entity.gho_year.canonical

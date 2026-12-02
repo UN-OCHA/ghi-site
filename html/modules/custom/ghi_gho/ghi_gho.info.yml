@@ -1,0 +1,7 @@
+name: GHI GHO
+description: Manage GHO years and their publication lifecycle.
+package: GHI
+type: module
+core_version_requirement: ^11
+dependencies:
+  - drupal:user

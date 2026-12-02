@@ -7,6 +7,8 @@ use Drupal\ghi_plans\ApiObjects\Facts\GhoFact;
 use Drupal\ghi_plans\ApiObjects\PlanEntityInterface;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\PlanMetricResolver;
+use Drupal\ghi_plans\PlanPublication;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentPrototypeQuery;
 use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentQuery;
 use Drupal\ghi_plans\Plugin\FabricQuery\GhoFactQuery;
@@ -15,12 +17,91 @@ use Drupal\hpc_api\Query\FabricQueryManager;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Tests source-aware plan metric resolution.
  */
 #[Group('ghi_plans')]
 class PlanMetricResolverTest extends UnitTestCase {
+
+  /**
+   * Tests preview cannot contaminate ordinary resolution on the same service.
+   */
+  #[DataProvider('previewRevisionProvider')]
+  public function testDraftDataOnlyAvailableInAuthorizedPreview(string $revision): void {
+    $attachments = $this->createMock(AttachmentQuery::class);
+    $attachments->expects($this->never())->method('getAttachmentsByObject');
+    $prototypes = $this->createMock(AttachmentPrototypeQuery::class);
+    $facts = $this->createMock(GhoFactQuery::class);
+    $facts->expects($this->once())->method('getFactsForPlans')->willReturn([
+      10 => [$this->mockFact('target', 0, '2026-12-01', revision: $revision === Plan::GHO_REVISION_AUTO ? 'PLR' : $revision)],
+    ]);
+    $publication = $this->createMock(PlanPublication::class);
+    $publication->method('isAllowed')->willReturn(FALSE);
+    $resolver = $this->createResolver($attachments, $prototypes, $facts, $publication, TRUE);
+    $plan = $this->mockPlanWithGhoRevision($revision);
+    $plan->method('getPlanDataSource')->willReturn(Plan::DATA_SOURCE_GHO);
+    $plan->method('getEffectivePrioritizedDataSource')->willReturn(Plan::DATA_SOURCE_GHO);
+
+    $this->assertSame([], $resolver->resolve([10 => $plan]));
+    $this->assertSame([], $resolver->resolveForAggregation([10 => $plan]));
+    $this->assertSame([], $resolver->resolve([10 => $plan], Plan::DATA_SOURCE_GHO, $revision));
+    $this->assertSame([], $resolver->resolveForAggregation([10 => $plan], Plan::DATA_SOURCE_GHO, $revision));
+    $preview = $resolver->resolveForPreview([10 => $plan]);
+    $this->assertSame(0.0, $preview[10]->get('target'));
+    $this->assertSame('2026-12-01', $preview[10]->getSourceAsOfDate());
+    $this->assertSame([], $resolver->resolve([10 => $plan]));
+  }
+
+  /**
+   * Provides saved revisions that must remain subject to GHO publication.
+   */
+  public static function previewRevisionProvider(): array {
+    return [['GHO'], ['PLR'], [Plan::GHO_REVISION_AUTO]];
+  }
+
+  /**
+   * Tests source inventory stays Full while publication uses public figures.
+   */
+  #[DataProvider('previewAggregationProvider')]
+  public function testPreviewInventoryAndPublicValues(?float $adjusted, float $expected): void {
+    $attachments = $this->createMock(AttachmentQuery::class);
+    $attachments->expects($this->never())->method('getAttachmentsByObject');
+    $prototypes = $this->createMock(AttachmentPrototypeQuery::class);
+    $facts = [$this->mockFact('requirements', 100, '2026-12-01', revision: 'PLR')];
+    if ($adjusted !== NULL) {
+      $facts[] = $this->mockFact('requirements', $adjusted, '2026-12-01', adjusted: TRUE, revision: 'PLR');
+    }
+    $query = $this->createMock(GhoFactQuery::class);
+    $query->expects($this->exactly(2))->method('getFactsForPlans')->willReturn([10 => $facts]);
+    $publication = $this->createMock(PlanPublication::class);
+    $publication->method('isAllowed')->willReturn(FALSE);
+    $resolver = $this->createResolver($attachments, $prototypes, $query, $publication, TRUE);
+    $plan = $this->mockPlanWithGhoRevision('PLR');
+    $plan->method('getPlanDataSource')->willReturn(Plan::DATA_SOURCE_GHO);
+    $plan->method('getEffectivePrioritizedDataSource')->willReturn(Plan::DATA_SOURCE_GHO);
+
+    $this->assertSame(100.0, $resolver->resolveForPreview([10 => $plan])[10]->get('requirements'));
+    $this->assertSame($expected, $resolver->resolveForPreview([10 => $plan], for_aggregation: TRUE)[10]->get('requirements'));
+    $this->assertSame([], $resolver->resolve([10 => $plan]));
+  }
+
+  /**
+   * Provides adjusted values, a genuine zero and a missing adjustment.
+   */
+  public static function previewAggregationProvider(): array {
+    return [[80.0, 80.0], [0.0, 0.0], [NULL, 100.0]];
+  }
+
+  /**
+   * Tests preview access is checked even when called outside its form route.
+   */
+  public function testPreviewRequiresPublicationPermission(): void {
+    $resolver = $this->createResolver($this->createMock(AttachmentQuery::class), $this->createMock(AttachmentPrototypeQuery::class), $this->createMock(GhoFactQuery::class));
+    $this->expectException(AccessDeniedHttpException::class);
+    $resolver->resolveForPreview([]);
+  }
 
   /**
    * Tests Country Module caseload and imported financial data.
@@ -618,14 +699,20 @@ class PlanMetricResolverTest extends UnitTestCase {
   /**
    * Creates the resolver with controlled query plugins.
    */
-  private function createResolver(AttachmentQuery $attachment_query, AttachmentPrototypeQuery $prototype_query, GhoFactQuery $gho_query): PlanMetricResolver {
+  private function createResolver(AttachmentQuery $attachment_query, AttachmentPrototypeQuery $prototype_query, GhoFactQuery $gho_query, ?PlanPublication $publication = NULL, bool $can_preview = FALSE): PlanMetricResolver {
     $manager = $this->createMock(FabricQueryManager::class);
     $manager->method('createInstance')->willReturnCallback(fn (string $plugin_id) => match ($plugin_id) {
       'attachment' => $attachment_query,
       'attachment_prototype' => $prototype_query,
       'gho_fact' => $gho_query,
     });
-    return new PlanMetricResolver($manager);
+    if (!$publication) {
+      $publication = $this->createMock(PlanPublication::class);
+      $publication->method('isAllowed')->willReturn(TRUE);
+    }
+    $account = $this->createMock(AccountProxyInterface::class);
+    $account->method('hasPermission')->with('manage gho publication')->willReturn($can_preview);
+    return new PlanMetricResolver($manager, $publication, $account);
   }
 
   /**

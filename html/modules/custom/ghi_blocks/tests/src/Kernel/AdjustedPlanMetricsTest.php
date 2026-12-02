@@ -5,6 +5,7 @@ namespace Drupal\Tests\ghi_blocks\Kernel;
 use Drupal\Core\Plugin\Context\Context;
 use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\ghi_base_objects\Plugin\FabricQuery\CountryQuery;
+use Drupal\ghi_gho\Entity\GhoYear;
 use Drupal\ghi_plans\ApiObjects\Facts\GhoFact;
 use Drupal\ghi_plans\ApiObjects\Plan;
 use Drupal\ghi_plans\Entity\Plan as PlanEntity;
@@ -170,6 +171,7 @@ class AdjustedPlanMetricsTest extends PlanBlockKernelTestBase {
    *   The plan section contexts and homepage overview query.
    */
   private function createPlanMetricsFixture(?float $adjusted, ?float $funding = 300000.0, string $source = PlanEntity::DATA_SOURCE_GHO): array {
+    GhoYear::create(['year' => 2027, 'status' => TRUE])->save();
     $this->config('ghi_blocks.global_settings')->set('2027', [
       'requirements' => TRUE,
       'funding' => TRUE,
@@ -264,7 +266,7 @@ class AdjustedPlanMetricsTest extends PlanBlockKernelTestBase {
       ['plan_overview', [], $overview],
       ['country', [], $this->createMock(CountryQuery::class)],
     ]);
-    $resolver = new PlanMetricResolver($manager);
+    $resolver = new PlanMetricResolver($manager, $this->container->get('ghi_plans.publication'), $this->container->get('current_user'));
     $this->setPrivateProperty($overview, 'planQuery', $plan_query);
     $this->setPrivateProperty($overview, 'planMetricResolver', $resolver);
     $overview->setYear(2027);

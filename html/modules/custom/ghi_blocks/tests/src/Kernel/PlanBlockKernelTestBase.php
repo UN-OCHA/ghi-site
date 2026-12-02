@@ -49,6 +49,7 @@ abstract class PlanBlockKernelTestBase extends BlockKernelTestBase {
     'pathauto',
     'hpc_api',
     'hpc_common',
+    'ghi_gho',
     'ghi_plans',
   ];
 
@@ -59,6 +60,7 @@ abstract class PlanBlockKernelTestBase extends BlockKernelTestBase {
     parent::setUp();
 
     $this->installEntitySchema('user');
+    $this->installEntitySchema('gho_year');
     $this->installEntitySchema('node');
     $this->installEntitySchema('taxonomy_term');
     $this->installEntitySchema('base_object');

@@ -17,6 +17,7 @@ use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Helpers\DataPointHelper;
 use Drupal\ghi_plans\Helpers\FinancialLabel;
 use Drupal\ghi_plans\PlanMetricResolver;
+use Drupal\ghi_plans\PlanPublication;
 use Drupal\ghi_plans\ValueObject\PlanMetricValues;
 use Drupal\hpc_common\Helpers\CommonHelper;
 use Drupal\hpc_common\Helpers\ThemeHelper;
@@ -340,7 +341,7 @@ class PlanMetricData extends ConfigurationContainerItemPluginBase {
    * {@inheritdoc}
    */
   public function getCacheTags() {
-    return Cache::mergeTags($this->getPlan()?->getCacheTags() ?? [], $this->getMetricValues()?->getCacheTags() ?? []);
+    return Cache::mergeTags(PlanPublication::CACHE_TAGS, Cache::mergeTags($this->getPlan()?->getCacheTags() ?? [], $this->getMetricValues()?->getCacheTags() ?? []));
   }
 
   /**

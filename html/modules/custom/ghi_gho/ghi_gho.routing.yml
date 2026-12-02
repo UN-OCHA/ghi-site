@@ -1,0 +1,24 @@
+entity.gho_year.publish:
+  path: '/admin/content/gho-years/{gho_year}/publish'
+  defaults:
+    _form: '\Drupal\ghi_gho\Form\GhoYearPublicationForm'
+    publish: true
+  requirements:
+    _permission: 'manage gho publication'
+  options:
+    _admin_route: true
+    parameters:
+      gho_year:
+        type: entity:gho_year
+entity.gho_year.unpublish:
+  path: '/admin/content/gho-years/{gho_year}/unpublish'
+  defaults:
+    _form: '\Drupal\ghi_gho\Form\GhoYearPublicationForm'
+    publish: false
+  requirements:
+    _permission: 'manage gho publication'
+  options:
+    _admin_route: true
+    parameters:
+      gho_year:
+        type: entity:gho_year
