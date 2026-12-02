@@ -1,0 +1,11 @@
+.ghi-gho-plan-name__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.ghi-gho-plan-name__edit {
+  margin-block-start: 0.25rem;
+  font-size: 0.8125rem;
+}

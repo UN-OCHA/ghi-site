@@ -154,9 +154,12 @@ class PlanOverviewQueryTest extends UnitTestCase {
    *   The plan IDs returned by Fabric.
    * @param int[] $imported_ids
    *   The plan IDs with matching Drupal entities.
+   * @param int[]|null $allowed_ids
+   *   The plan IDs permitted by publication, or NULL for all imported plans.
    */
   #[DataProvider('planIdsProvider')]
-  public function testOnlyImportedPlansAreRetrieved(array $fabric_ids, array $imported_ids): void {
+  public function testOnlyImportedPlansAreRetrieved(array $fabric_ids, array $imported_ids, ?array $allowed_ids = NULL): void {
+    $allowed_ids ??= $imported_ids;
     drupal_static_reset();
     $plans = [];
     foreach ($fabric_ids as $id) {
@@ -194,7 +197,7 @@ class PlanOverviewQueryTest extends UnitTestCase {
     $plan_query->expects($this->once())->method('getPlansByYear')->with(2026)->willReturn($plans);
     $expected_entities = array_combine($imported_ids, $entities);
     $metric_values = [];
-    foreach ($imported_ids as $imported_id) {
+    foreach ($allowed_ids as $imported_id) {
       $metric_values[$imported_id] = new PlanMetricValues(PlanEntity::DATA_SOURCE_PLAN, ['funding' => 123], cacheTags: ['plan_id:' . $imported_id]);
     }
     $metric_resolver = $this->createMock(PlanMetricResolver::class);
@@ -210,12 +213,13 @@ class PlanOverviewQueryTest extends UnitTestCase {
 
     // Disable visibility filtering to verify the import guard independently.
     $result = $query->getPlans(FALSE);
-    $this->assertSame($imported_ids, array_keys($result));
+    $this->assertSame($allowed_ids, array_keys($result));
     foreach ($result as $plan) {
       $this->assertSame(123, $plan->getFunding());
     }
     $expected_cache_tags = array_map(fn (int $id): string => 'plan:' . $id, $imported_ids);
-    $expected_cache_tags = array_merge($expected_cache_tags, array_map(fn (int $id): string => 'plan_id:' . $id, $imported_ids));
+    $expected_cache_tags = array_merge($expected_cache_tags, array_map(fn (int $id): string => 'plan_id:' . $id, $allowed_ids));
+    $expected_cache_tags[] = 'gho_year_list';
     $this->assertSame($expected_cache_tags, $query->getCacheTags());
     $this->assertSame($result, $query->getPlans(FALSE));
   }
@@ -232,6 +236,8 @@ class PlanOverviewQueryTest extends UnitTestCase {
       'no imported plans' => [[101, 102], []],
       'partially imported plans' => [[101, 102], [102]],
       'all plans imported' => [[101, 102], [101, 102]],
+      'all plans embargoed' => [[101, 102], [101, 102], []],
+      'some plans embargoed' => [[101, 102], [101, 102], [101]],
     ];
   }
 

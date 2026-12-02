@@ -27,6 +27,23 @@ class PlanFormAlter {
 
     $form['#attached']['library'][] = 'ghi_plans/ghi_plans.admin.plan_edit_form';
 
+    // Keep the preview's year, subtab and row anchor when leaving without
+    // saving. Drupal's destination handling already uses this URL after Save.
+    $destination = \Drupal::request()->query->get('destination');
+    $return_url = $destination ? \Drupal::service('path.validator')->getUrlIfValid($destination) : NULL;
+    if ($return_url && $return_url->isRouted() && $return_url->getRouteName() === 'entity.gho_year.canonical' && (int) ($return_url->getRouteParameters()['gho_year'] ?? 0) === $plan->getYear() && ($return_url->getOption('query')['view'] ?? NULL) === 'publication') {
+      $form['actions']['cancel'] = [
+        '#type' => 'submit',
+        '#value' => t('Back to GHO preview'),
+        '#submit' => [[self::class, 'returnToPreview']],
+        '#limit_validation_errors' => [],
+        '#gho_preview_return_url' => $return_url,
+        '#gin_action_item' => TRUE,
+        '#attributes' => ['class' => ['button', 'button--secondary']],
+        '#weight' => 10,
+      ];
+    }
+
     $allow_fields = [
       'field_decimal_format',
       'field_footnotes',
@@ -152,6 +169,13 @@ class PlanFormAlter {
         '#required' => $form[$element_key]['widget']['#required'],
       ];
     }
+  }
+
+  /**
+   * Leaves plan settings without saving or validating pending field changes.
+   */
+  public static function returnToPreview(array &$form, FormStateInterface $form_state): void {
+    $form_state->setRedirectUrl($form['actions']['cancel']['#gho_preview_return_url']);
   }
 
   /**

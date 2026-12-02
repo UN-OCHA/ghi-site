@@ -19,6 +19,7 @@ abstract class PlanApiObjectKernelTestBase extends BaseObjectKernelTestBase {
     'user',
     'migrate',
     'ghi_base_objects',
+    'ghi_gho',
     'ghi_plans',
     'hpc_api',
     'hpc_common',

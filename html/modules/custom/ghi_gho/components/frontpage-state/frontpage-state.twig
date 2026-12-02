@@ -1,0 +1,23 @@
+<div id="ghi-gho-frontpage-state" class="ghi-gho-frontpage">
+  {{ messages }}
+  <p>{{ 'Homepage publication and the frontpage’s default year are separate from GHO publication.'|t }}</p>
+  <div class="ghi-gho-frontpage__panels">
+    <section class="ghi-gho-frontpage__panel" aria-labelledby="gho-container-heading">
+      <h2 id="gho-container-heading">{{ 'Homepage container for @year'|t({'@year': year}) }}</h2>
+      <span class="ghi-gho-frontpage__status{{ container_published ? ' ghi-gho-frontpage__status--published' : '' }}">{{ container_status }}</span>
+      <p>{{ container_description }}</p>
+      {% if container_actions %}<div class="ghi-gho-frontpage__actions">{{ container_actions }}</div>{% endif %}
+    </section>
+    <section class="ghi-gho-frontpage__panel" aria-labelledby="gho-frontpage-heading">
+      <h2 id="gho-frontpage-heading">{{ 'Frontpage year'|t }}</h2>
+      <dl>
+        <div><dt>{{ 'Configured default'|t }}</dt><dd class="ghi-gho-frontpage__configured">{{ configured_year }}</dd></div>
+        <div><dt>{{ 'Currently displayed'|t }}</dt><dd class="ghi-gho-frontpage__displayed">{{ displayed_year }}</dd></div>
+      </dl>
+      {% if fallback %}<strong class="ghi-gho-frontpage__fallback">{{ 'Using fallback year'|t }}</strong>{% endif %}
+      <p>{{ frontpage_description }}</p>
+      <div class="ghi-gho-frontpage__actions">{{ frontpage_actions }}</div>
+    </section>
+  </div>
+  {% if notice %}<p class="ghi-gho-frontpage__notice">{{ notice }}</p>{% endif %}
+</div>

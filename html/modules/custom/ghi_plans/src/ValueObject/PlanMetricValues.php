@@ -3,6 +3,7 @@
 namespace Drupal\ghi_plans\ValueObject;
 
 use Drupal\Core\Cache\Cache;
+use Drupal\ghi_plans\Entity\Plan;
 
 /**
  * Normalized plan-level metrics for one plan.
@@ -33,8 +34,10 @@ final class PlanMetricValues {
    *   metrics were added. NULL infers availability from the complete set.
    * @param string[] $metricSources
    *   Optional source overrides keyed by normalized metric name.
+   * @param string|null $sourceAsOfDate
+   *   The latest available source fact date, when supplied by the source.
    */
-  public function __construct(private readonly string $source, private readonly array $values = [], private readonly array $caseloads = [], private readonly array $cacheTags = [], private readonly ?bool $sourceValuesAvailable = NULL, private readonly array $metricSources = []) {
+  public function __construct(private readonly string $source, private readonly array $values = [], private readonly array $caseloads = [], private readonly array $cacheTags = [], private readonly ?bool $sourceValuesAvailable = NULL, private readonly array $metricSources = [], private readonly ?string $sourceAsOfDate = NULL) {
   }
 
   /**
@@ -83,6 +86,7 @@ final class PlanMetricValues {
       Cache::mergeTags($this->cacheTags, $overrides->getCacheTags()),
       $this->sourceValuesAvailable,
       $metric_sources,
+      $this->sourceAsOfDate,
     );
   }
 
@@ -115,6 +119,25 @@ final class PlanMetricValues {
    */
   public function hasSourceValues(): bool {
     return $this->sourceValuesAvailable ?? !empty($this->values);
+  }
+
+  /**
+   * Checks actual GHO metrics, including an explicit prioritized override.
+   */
+  public function hasGhoSourceValues(): bool {
+    foreach ($this->values as $metric => $value) {
+      if (!in_array($metric, ['funding', 'outside_funding'], TRUE) && $this->getSourceForMetric($metric) === Plan::DATA_SOURCE_GHO && $value !== NULL) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * Gets the latest available source fact date, rather than a fetch timestamp.
+   */
+  public function getSourceAsOfDate(): ?string {
+    return $this->sourceAsOfDate;
   }
 
   /**

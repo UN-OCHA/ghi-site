@@ -1,0 +1,5 @@
+entity.gho_year.collection:
+  title: 'GHO years'
+  description: 'Manage GHO publication years and preview their data.'
+  route_name: entity.gho_year.collection
+  parent: system.admin_content

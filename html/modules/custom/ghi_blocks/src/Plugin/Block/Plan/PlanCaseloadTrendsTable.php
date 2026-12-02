@@ -18,6 +18,7 @@ use Drupal\ghi_blocks\Traits\TableTrait;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Helpers\FinancialLabel;
 use Drupal\ghi_plans\PlanMetricResolver;
+use Drupal\ghi_plans\PlanPublication;
 use Drupal\hpc_common\Helpers\BlockHelper;
 use Drupal\hpc_common\Helpers\CommonHelper;
 use Drupal\hpc_common\Helpers\ThemeHelper;
@@ -49,16 +50,6 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
   const DEFAULT_MAX_YEARS = 10;
 
   /**
-   * Configuration containing global block settings.
-   */
-  private const BLOCK_SETTINGS_CONFIG = 'ghi_blocks.block_settings';
-
-  /**
-   * Configuration controlling whether unreleased GHO plans may be displayed.
-   */
-  private const INCLUDE_UNRELEASED_GHO_SETTING = 'caseload_trends_include_unreleased_gho';
-
-  /**
    * The plan manager.
    *
    * @var \Drupal\ghi_plans\PlanManager
@@ -78,6 +69,11 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
   protected PlanMetricResolver $planMetricResolver;
 
   /**
+   * The shared publication policy.
+   */
+  protected PlanPublication $publication;
+
+  /**
    * {@inheritdoc}
    */
   public static function metadata(): ?HPCBlockMetadata {
@@ -95,6 +91,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
     $instance->planManager = $container->get('ghi_plans.manager');
     $instance->sectionManager = $container->get('ghi_sections.manager');
     $instance->planMetricResolver = $container->get('ghi_plans.plan_metric_resolver');
+    $instance->publication = $container->get('ghi_plans.publication');
     return $instance;
   }
 
@@ -161,8 +158,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
    * {@inheritdoc}
    */
   public function getCacheTags() {
-    $settings = CacheableMetadata::createFromObject($this->config(self::BLOCK_SETTINGS_CONFIG));
-    return Cache::mergeTags(parent::getCacheTags(), $settings->getCacheTags());
+    return Cache::mergeTags(parent::getCacheTags(), PlanPublication::CACHE_TAGS);
   }
 
   /**
@@ -466,7 +462,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
    */
   private function buildSourceData(?int $limit = NULL, ?CacheableMetadata $cacheability = NULL) {
     $cacheability ??= new CacheableMetadata();
-    $cacheability->addCacheableDependency($this->config(self::BLOCK_SETTINGS_CONFIG));
+    $cacheability->addCacheTags(PlanPublication::CACHE_TAGS);
     $related_plans = $this->getRelatedPlans();
     if (empty($related_plans)) {
       return NULL;
@@ -487,12 +483,11 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
       $cacheability->addCacheTags($metrics->getCacheTags());
     }
 
-    // When explicitly enabled, GHO data may precede the plan's release, but
-    // only when Fabric provides actual source values for the row.
-    $include_unreleased_gho = $this->includeUnreleasedGhoPlans();
-    $related_plans = array_filter($related_plans, function (Plan $plan) use ($metrics_by_plan, $include_unreleased_gho): bool {
+    // The publication policy has already excluded draft GHO years. A plan
+    // can precede its release only when its selected GHO source has values.
+    $related_plans = array_filter($related_plans, function (Plan $plan) use ($metrics_by_plan): bool {
       $metrics = $metrics_by_plan[$plan->getSourceId()] ?? NULL;
-      return $metrics && ($plan->isReleased() || ($include_unreleased_gho && $metrics->getSource() === Plan::DATA_SOURCE_GHO && $metrics->hasSourceValues()));
+      return $metrics && $this->publication->getCountryTrendExclusionReason($plan, $metrics) === NULL;
     });
     if (empty($related_plans)) {
       return NULL;
@@ -580,13 +575,11 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
     $related_plans = array_filter($related_plans, function (Plan $plan) {
       return $plan->getPlanType() !== NULL;
     });
-    // Unreleased plans are hidden unless the global safety switch explicitly
-    // permits plans whose effective source is GHO.
+    // Global-page visibility deliberately does not govern country trends.
+    // Published GHO figures can precede a plan's Country Module release.
     $source_override = $this->getSourceOverride();
-    $include_unreleased_gho = $this->includeUnreleasedGhoPlans();
-    $related_plans = array_filter($related_plans, function (Plan $plan) use ($source_override, $include_unreleased_gho): bool {
-      $source = $source_override ?? $plan->getPlanDataSource();
-      return !$plan->isRestricted() && ($plan->isReleased() || ($include_unreleased_gho && $source === Plan::DATA_SOURCE_GHO));
+    $related_plans = array_filter($related_plans, function (Plan $plan) use ($source_override): bool {
+      return !$plan->isRestricted() && $this->publication->isAllowed($plan, $source_override) && ($plan->isReleased() || $this->publication->usesGho($plan, $source_override));
     });
     // Initially sort by descending year.
     uasort($related_plans, function ($a, $b) {
@@ -671,13 +664,6 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
   private function getSourceOverride(): ?string {
     $source = $this->getBlockConfig()['data_source'] ?? '';
     return Plan::isValidDataSource($source) ? $source : NULL;
-  }
-
-  /**
-   * Whether the global safety switch permits unreleased GHO plans.
-   */
-  private function includeUnreleasedGhoPlans(): bool {
-    return (bool) $this->config(self::BLOCK_SETTINGS_CONFIG)->get(self::INCLUDE_UNRELEASED_GHO_SETTING);
   }
 
   /**

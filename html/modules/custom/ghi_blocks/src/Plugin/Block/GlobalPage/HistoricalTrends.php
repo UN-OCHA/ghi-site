@@ -20,6 +20,7 @@ use Drupal\ghi_blocks\Traits\TableSoftLimitTrait;
 use Drupal\ghi_blocks\Traits\TableTrait;
 use Drupal\ghi_homepage\Entity\Homepage;
 use Drupal\ghi_plans\Helpers\FinancialLabel;
+use Drupal\ghi_plans\PlanPublication;
 use Drupal\hpc_common\Helpers\ThemeHelper;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
 use Drupal\hpc_downloads\Interfaces\HPCDownloadExcelInterface;
@@ -73,7 +74,7 @@ class HistoricalTrends extends GHIBlockBase implements FrontendTableBlockInterfa
    */
   public function getCacheTags() {
     // Publishing a new homepage must also invalidate an already cached table.
-    return Cache::mergeTags(parent::getCacheTags(), ['node_list:homepage']);
+    return Cache::mergeTags(parent::getCacheTags(), array_merge(['node_list:homepage'], PlanPublication::CACHE_TAGS));
   }
 
   /**
@@ -122,6 +123,9 @@ class HistoricalTrends extends GHIBlockBase implements FrontendTableBlockInterfa
         continue;
       }
       $figures = $this->getHomepageFigures($homepage, array_keys($columns), $cacheability);
+      if (!$figures) {
+        continue;
+      }
       $row = [
         'year' => [
           'data' => Link::fromTextAndUrl($year, $this->getHomepageUrlForYear($year)),
@@ -179,7 +183,8 @@ class HistoricalTrends extends GHIBlockBase implements FrontendTableBlockInterfa
    *   Cache metadata to which the source dependencies are added.
    *
    * @return array
-   *   Lists of matching figures, keyed by data type.
+   *   Lists of matching figures keyed by data type, or empty for a year with
+   *   no eligible plans.
    */
   private function getHomepageFigures(Homepage $homepage, array $types, CacheableMetadata $cacheability): array {
     $cacheability->addCacheableDependency($homepage);
@@ -191,6 +196,13 @@ class HistoricalTrends extends GHIBlockBase implements FrontendTableBlockInterfa
     $fallbacks = [];
     $fallback_block = $this->createKeyFiguresBlock($homepage);
     $fallback_context = $fallback_block->getBlockContext();
+    $cacheability->addCacheTags($fallback_context['cache_tags']);
+    // An empty plan set is not a measured zero. Retain its dependencies so
+    // publication or plan inclusion changes can restore the year, and check
+    // before applying write-in figures that could otherwise keep it visible.
+    if (!$fallback_context['data']['plans_inside_gho']) {
+      return [];
+    }
     foreach ($types as $type) {
       $plugin = $fallback_block->getItemTypePluginForColumn([
         'item_type' => 'plan_overview_data',

@@ -1,0 +1,12 @@
+name: GHO preview plan name
+status: stable
+props:
+  type: object
+  properties:
+    name:
+      type: string
+slots:
+  plan_type:
+    title: Plan type
+  edit:
+    title: Edit plan settings

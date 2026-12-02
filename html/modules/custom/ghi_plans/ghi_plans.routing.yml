@@ -13,6 +13,18 @@ ghi_plans.modal_content.dissaggregation:
         type: attachment
       metric_type:
         type: metric_type
+entity.gho_year.data_preview:
+  path: '/admin/content/gho-years/{gho_year}/data'
+  defaults:
+    _controller: '\Drupal\ghi_gho\Controller\GhoYearController::redirectToOverview'
+  requirements:
+    _permission: 'manage gho publication'
+  options:
+    _admin_route: true
+    no_cache: true
+    parameters:
+      gho_year:
+        type: entity:gho_year
 ghi_plans.modal_content.projects:
   path: '/modal-content/projects/{base_object}'
   defaults:
