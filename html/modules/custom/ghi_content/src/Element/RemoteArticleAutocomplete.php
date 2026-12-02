@@ -41,6 +41,8 @@ class RemoteArticleAutocomplete extends Textfield {
    */
   public function getInfo() {
     $info = parent::getInfo();
+    $info['#maxlength'] = NULL;
+    $info['#attached']['library'][] = 'ghi_form_elements/autocomplete_suggestions';
     $class = static::class;
 
     // IMPORTANT! This should only be set to FALSE if the #default_value

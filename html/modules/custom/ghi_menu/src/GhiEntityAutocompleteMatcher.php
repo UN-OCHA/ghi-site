@@ -6,12 +6,14 @@ use Drupal\Component\Render\FormattableMarkup;
 use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\Tags;
 use Drupal\Core\Entity\EntityAutocompleteMatcherInterface;
+use Drupal\Core\Entity\Element\EntityAutocomplete;
 use Drupal\Core\Entity\EntityPublishedInterface;
 use Drupal\Core\Entity\EntityReferenceSelection\SelectionPluginManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\ghi_content\Entity\Article;
 use Drupal\ghi_content\Entity\ContentBase;
+use Drupal\ghi_form_elements\Helpers\AutocompleteSuggestion;
 use Drupal\ghi_sections\Entity\SectionNodeInterface;
 use Drupal\ghi_subpages\Entity\SubpageNodeInterface;
 
@@ -64,7 +66,21 @@ class GhiEntityAutocompleteMatcher implements EntityAutocompleteMatcherInterface
    */
   public function getMatches($target_id, $selection_handler, $selection_settings, $string = '') {
     if ($target_id !== 'node') {
-      return $this->entityAutocompleteMatcher->getMatches($target_id, $selection_handler, $selection_settings, $string);
+      $matches = $this->entityAutocompleteMatcher->getMatches($target_id, $selection_handler, $selection_settings, $string);
+      if ($target_id === 'base_object' && $matches) {
+        $ids = array_map(fn ($match) => EntityAutocomplete::extractEntityIdFromAutocompleteInput($match['value']), $matches);
+        $entities = $this->entityTypeManager->getStorage($target_id)->loadMultiple(array_filter($ids));
+        foreach ($matches as &$match) {
+          $id = EntityAutocomplete::extractEntityIdFromAutocompleteInput($match['value']);
+          if (isset($entities[$id]) && $entities[$id]->bundle() === 'plan') {
+            // Country and year context belongs in the suggestion, not the
+            // reference displayed after selection or on a later wizard step.
+            $match['value'] = EntityAutocomplete::getEntityLabels([$entities[$id]]);
+          }
+        }
+        unset($match);
+      }
+      return $matches;
     }
     $matches = [];
     if (!isset($string)) {
@@ -85,21 +101,26 @@ class GhiEntityAutocompleteMatcher implements EntityAutocompleteMatcherInterface
       $entities = $this->entityTypeManager->getStorage('node')->loadMultiple(array_keys($values));
       foreach ($values as $entity_id => $label) {
         $entity = $entities[$entity_id];
+        // Views may return decorated labels. Use the node title so selecting
+        // through different handlers produces the same reference value.
+        $label = $entity->getTitle();
+        $metadata = [$this->t('Type: @type', ['@type' => $node_type->label()])];
         if ($entity instanceof Article) {
-          $custom_label = $node_type->label() . ': ' . $this->getArticleLabel($entity_id, $target_id, $label);
+          $tags = array_map(fn ($term) => $term->label(), $entity->getTags(TRUE));
+          if ($tags) {
+            $metadata[] = $this->t('Tags: @tags', ['@tags' => implode(', ', $tags)]);
+          }
         }
         elseif ($entity instanceof SubpageNodeInterface) {
-          $custom_label = $this->t('Subpage: @subpage_label', [
-            '@subpage_label' => $this->getSubpageLabel($entity_id, $target_id, $label),
-          ]);
-        }
-        else {
-          $custom_label = $node_type->label() . ': ' . $label;
+          if ($parent = $entity->getParentBaseNode()) {
+            $metadata[] = $this->t('Section: @section', ['@section' => $parent->label()]);
+          }
         }
 
         if ($entity instanceof EntityPublishedInterface && !$entity->isPublished()) {
-          $custom_label = $custom_label . ' - Unpublished';
+          $metadata[] = $this->t('Status: @status', ['@status' => $this->t('Unpublished')]);
         }
+        $custom_label = AutocompleteSuggestion::label($label, $metadata);
 
         if (($entity instanceof SectionNodeInterface || $entity instanceof ContentBase) && $entity->isProtected()) {
           $custom_label = new FormattableMarkup('<span class="protected">@label</span>', [
@@ -111,59 +132,10 @@ class GhiEntityAutocompleteMatcher implements EntityAutocompleteMatcherInterface
         $key = "$label ($entity_id)";
         $key = preg_replace('/\s\s+/', ' ', str_replace("\n", '', trim(Html::decodeEntities(strip_tags($key)))));
         $key = Tags::encode($key);
-        $matches[] = ['value' => $key, 'label' => $custom_label];
+        $matches[] = ['value' => $key, 'label' => (string) $custom_label];
       }
     }
     return $matches;
-  }
-
-  /**
-   * Get the label for an article.
-   *
-   * @param int $entity_id
-   *   The entity id.
-   * @param string $entity_type_id
-   *   The entity type.
-   * @param string $label
-   *   The label so far.
-   *
-   * @return string
-   *   The resulting label.
-   */
-  protected function getArticleLabel($entity_id, $entity_type_id, $label) {
-    /** @var \Drupal\ghi_content\Entity\Article $entity */
-    $entity = $this->entityTypeManager->getStorage($entity_type_id)->load($entity_id);
-    $tags = $entity->getTags(TRUE);
-    $tag_names = array_map(function ($term) {
-      return $term->label();
-    }, $tags);
-    if (!empty($tag_names)) {
-      $label = $label . ' (' . implode(', ', $tag_names) . ')';
-    }
-    return $label;
-  }
-
-  /**
-   * Get the label for a subpage.
-   *
-   * @param int $entity_id
-   *   The entity id.
-   * @param string $entity_type_id
-   *   The entity type.
-   * @param string $label
-   *   The label so far.
-   *
-   * @return string
-   *   The resulting label.
-   */
-  protected function getSubpageLabel($entity_id, $entity_type_id, $label) {
-    /** @var \Drupal\ghi_subpages\Entity\SubpageNodeInterface $entity */
-    $entity = $this->entityTypeManager->getStorage($entity_type_id)->load($entity_id);
-    $parent = $entity->getParentBaseNode();
-    if ($parent) {
-      $label = $label . ' (' . $parent->label() . ')';
-    }
-    return $label;
   }
 
 }

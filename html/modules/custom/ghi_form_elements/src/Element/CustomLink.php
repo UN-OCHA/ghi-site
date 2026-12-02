@@ -167,7 +167,7 @@ class CustomLink extends FormElementBase {
         [LinkWidget::class, 'validateUriElement'],
       ],
       '#required' => FALSE,
-      '#maxlength' => 255,
+      '#maxlength' => 2048,
     ];
 
     $element['link']['link_related'] = [

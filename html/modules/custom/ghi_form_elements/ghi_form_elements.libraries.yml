@@ -1,3 +1,8 @@
+autocomplete_suggestions:
+  css:
+    component:
+      css/autocomplete_suggestions.css: {}
+
 configuration_container:
   version: VERSION
   css:

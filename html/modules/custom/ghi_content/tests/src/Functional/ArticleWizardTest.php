@@ -91,7 +91,7 @@ class ArticleWizardTest extends BrowserTestBase {
     $this->assertSession()->elementExists('css', 'input[data-drupal-selector="edit-title"]');
     $this->assertSession()->buttonExists('Create Article page')->click();
 
-    $this->assertSession()->pageTextContains('Created Article page for ' . $data[0]['label']);
+    $this->assertSession()->pageTextContains('Created Article page for Global Humanitarian Overview 2022');
   }
 
   /**
@@ -113,7 +113,7 @@ class ArticleWizardTest extends BrowserTestBase {
 
     Node::create([
       'type' => ArticleManager::ARTICLE_BUNDLE,
-      'title' => $data[0]['label'],
+      'title' => 'Global Humanitarian Overview 2022',
       ArticleManager::REMOTE_ARTICLE_FIELD => [
         0 => [
           'remote_source' => 'hpc_content_module_test',
@@ -131,6 +131,58 @@ class ArticleWizardTest extends BrowserTestBase {
     $this->assertSession()->buttonExists('Next')->click();
 
     $this->assertSession()->pageTextContains('An article page for the selected article already exists');
+  }
+
+  /**
+   * Tests creating an article with a selection and title over 128 characters.
+   */
+  public function testLongArticleTitle(): void {
+    $source = $this->container->get('plugin.manager.remote_source')->createInstance('hpc_content_module_test');
+    $article = $source->getArticle(9001);
+    $this->assertGreaterThan(128, mb_strlen($article->getTitle()));
+    $this->drupalGet('/content/remote/hpc_content_module_test/search-article', ['query' => ['q' => 'Long regional']]);
+    $matches = Json::decode($this->getSession()->getPage()->getContent());
+    $this->assertCount(1, $matches);
+
+    $this->drupalGet('/node/add/article');
+    $this->submitForm(['source' => 'hpc_content_module_test'], 'Next');
+    $this->assertFalse($this->assertSession()->fieldExists('article')->hasAttribute('maxlength'));
+    $this->submitForm(['article' => $matches[0]['value']], 'Next');
+    $this->assertSession()->fieldValueEquals('title', $article->getTitle());
+    $this->submitForm([], 'Create Article page');
+    $this->assertSession()->pageTextContains('Created Article page for ' . $article->getTitle());
+    $nodes = $this->container->get('entity_type.manager')->getStorage('node')->loadByProperties([
+      'type' => 'article',
+      'field_remote_article.article_id' => 9001,
+    ]);
+    $this->assertCount(1, $nodes);
+    $this->assertSame($article->getTitle(), reset($nodes)->getTitle());
+  }
+
+  /**
+   * Tests the matching long-title workflow for documents.
+   */
+  public function testLongDocumentTitle(): void {
+    $this->createDocumentContentType();
+    $this->createField('node', 'document', 'string_long', 'field_summary', 'Summary');
+    $vocabulary = $this->createVocabulary(['vid' => 'team', 'name' => 'Team']);
+    $team = $this->createTerm($vocabulary);
+    $this->createEntityReferenceField('node', 'document', 'field_team', 'Team', 'taxonomy_term', 'default', ['target_bundles' => ['team']]);
+    $source = $this->container->get('plugin.manager.remote_source')->createInstance('hpc_content_module_test');
+    $document = $source->getDocument(9002);
+    $this->assertGreaterThan(128, mb_strlen($document->getTitle()));
+    $this->drupalGet('/content/remote/hpc_content_module_test/search-document', ['query' => ['q' => 'Long regional']]);
+    $matches = Json::decode($this->getSession()->getPage()->getContent());
+    $this->assertCount(1, $matches);
+
+    $this->drupalGet('/node/add/document');
+    $this->submitForm(['source' => 'hpc_content_module_test'], 'Next');
+    $this->assertFalse($this->assertSession()->fieldExists('document')->hasAttribute('maxlength'));
+    $this->submitForm(['document' => $matches[0]['value']], 'Next');
+    $this->submitForm(['team' => $team->id()], 'Next');
+    $this->assertSession()->fieldValueEquals('title', $document->getTitle());
+    $this->submitForm([], 'Create Document page');
+    $this->assertSession()->pageTextContains('Created Document page for ' . $document->getTitle());
   }
 
 }
