@@ -7,6 +7,7 @@ use Drupal\ghi_base_objects\Helpers\BaseObjectHelper;
 use Drupal\ghi_plans\ApiObjects\Partials\PlanOverviewPlan;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\PlanMetricResolver;
+use Drupal\ghi_plans\PlanPublication;
 use Drupal\hpc_api\Attribute\FabricQuery;
 use Drupal\hpc_api\Query\FabricQueryBase;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -19,6 +20,13 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   label: new TranslatableMarkup('Plan overview query'),
 )]
 class PlanOverviewQuery extends FabricQueryBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getCacheTags() {
+    return array_values(array_unique(array_merge(parent::getCacheTags(), PlanPublication::CACHE_TAGS)));
+  }
 
   /**
    * The fetched and processed plans.
@@ -138,6 +146,10 @@ class PlanOverviewQuery extends FabricQueryBase {
 
     foreach ($plans as $plan) {
       $plan_id = $plan->id();
+      // Publication applies even when callers disable global-page filtering.
+      if (!isset($metrics_by_plan[$plan_id])) {
+        continue;
+      }
       $this->plans[$plan_id] = new PlanOverviewPlan((object) [
         'plan' => $plan,
         'metrics' => $metrics_by_plan[$plan_id],

@@ -1,0 +1,58 @@
+<?php
+
+/**
+ * @file
+ * Provides GHO publication administration.
+ */
+
+use Drupal\Component\Serialization\Json;
+use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
+use Drupal\Core\Url;
+use Drupal\ghi_gho\Entity\GhoYear;
+
+/**
+ * Implements hook_ENTITY_TYPE_view().
+ */
+function ghi_gho_gho_year_view(array &$build, GhoYear $entity, EntityViewDisplayInterface $display, $view_mode) {
+  // Keep the integer label's field formatter out of the page heading.
+  unset($build['year']);
+  $build['#cache']['max-age'] = 0;
+  $build['#attached']['library'][] = 'ghi_gho/admin';
+  $published = $entity->isPublished();
+  $build['overview'] = [
+    '#type' => 'component',
+    '#component' => 'ghi_gho:year-summary',
+    '#props' => [
+      'published' => $published,
+      'status' => (string) ($published ? t('Published', [], ['context' => 'GHO publication']) : t('Draft')),
+      'description' => (string) ($published
+        ? t('GHO figures are public for eligible plans.')
+        : t('GHO figures are not public. Review the data, then publish when ready.')),
+      'changed' => (string) t('Last changed @date by @author', [
+        '@date' => \Drupal::service('date.formatter')->format($entity->getRevisionCreationTime(), 'short'),
+        '@author' => $entity->getRevisionUserId() ? $entity->getRevisionUser()?->getDisplayName() : t('System'),
+      ]),
+    ],
+  ];
+  // Historical revisions are read-only and must not offer current actions.
+  if (!$entity->isDefaultRevision()) {
+    return;
+  }
+  $build['overview']['#slots']['actions'] = [
+    '#type' => 'link',
+    '#title' => $published ? t('Unpublish', [], ['context' => 'GHO publication']) : t('Publish GHO @year', ['@year' => $entity->label()]),
+    '#url' => Url::fromRoute($published ? 'entity.gho_year.unpublish' : 'entity.gho_year.publish', ['gho_year' => $entity->id()]),
+    '#attributes' => [
+      'class' => ['button', 'use-ajax', $published ? 'button--secondary' : 'button--primary'],
+      'data-dialog-type' => 'modal',
+      'data-dialog-options' => Json::encode(['width' => 640]),
+    ],
+  ];
+}
+
+/**
+ * Implements hook_theme().
+ */
+function ghi_gho_theme() {
+  return ['gho_year' => ['render element' => 'elements']];
+}

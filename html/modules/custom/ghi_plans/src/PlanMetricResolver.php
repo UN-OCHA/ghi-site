@@ -3,6 +3,7 @@
 namespace Drupal\ghi_plans;
 
 use Drupal\Core\Cache\Cache;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\ghi_plans\ApiObjects\Attachments\CaseloadAttachmentInterface;
 use Drupal\ghi_plans\ApiObjects\Facts\GhoFact;
 use Drupal\ghi_plans\ApiObjects\PlanEntityInterface;
@@ -12,6 +13,7 @@ use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentQuery;
 use Drupal\ghi_plans\Plugin\FabricQuery\GhoFactQuery;
 use Drupal\ghi_plans\ValueObject\PlanMetricValues;
 use Drupal\hpc_api\Query\FabricQueryManager;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Resolves plan-level metrics without exposing source-specific storage.
@@ -40,7 +42,7 @@ class PlanMetricResolver {
   /**
    * Constructs the plan metric resolver.
    */
-  public function __construct(FabricQueryManager $fabric_query_manager) {
+  public function __construct(FabricQueryManager $fabric_query_manager, private readonly PlanPublication $publication, private readonly AccountProxyInterface $currentUser) {
     $this->attachmentQuery = $fabric_query_manager->createInstance('attachment');
     $this->attachmentPrototypeQuery = $fabric_query_manager->createInstance('attachment_prototype');
     $this->ghoFactQuery = $fabric_query_manager->createInstance('gho_fact');
@@ -58,7 +60,7 @@ class PlanMetricResolver {
    *   Metric sets keyed by Fabric plan ID.
    */
   public function resolve(array $plans, ?string $source_override = NULL): array {
-    return $this->resolveBySource($plans, $source_override, FALSE);
+    return $this->resolveBySource($this->filterPublishedPlans($plans, $source_override), $source_override, FALSE);
   }
 
   /**
@@ -77,7 +79,40 @@ class PlanMetricResolver {
    *   Metric sets keyed by Fabric plan ID.
    */
   public function resolveForAggregation(array $plans, ?string $source_override = NULL): array {
-    return $this->resolveBySource($plans, $source_override, TRUE);
+    return $this->resolveBySource($this->filterPublishedPlans($plans, $source_override), $source_override, TRUE);
+  }
+
+  /**
+   * Resolves draft data only for the protected GHO-year administration screen.
+   *
+   * This explicit API avoids a request-wide bypass that could contaminate
+   * public render caches, downloads or other blocks in the same request.
+   *
+   * @param \Drupal\ghi_plans\Entity\Plan[] $plans
+   *   Plans keyed by Fabric ID, all belonging to the year being previewed.
+   * @param string|null $source_override
+   *   A source pin, or NULL to retain configured standard/prioritized sources.
+   * @param bool $for_aggregation
+   *   Whether to use Adjusted GHO values for cross-plan totals.
+   *
+   * @return \Drupal\ghi_plans\ValueObject\PlanMetricValues[]
+   *   Resolved values keyed by Fabric plan ID.
+   *
+   * @throws \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException
+   *   When the account lacks permission to inspect unpublished GHO data.
+   */
+  public function resolveForPreview(array $plans, ?string $source_override = NULL, bool $for_aggregation = FALSE): array {
+    if (!$this->currentUser->hasPermission('manage gho publication')) {
+      throw new AccessDeniedHttpException();
+    }
+    return $this->resolveBySource($plans, $source_override, $for_aggregation);
+  }
+
+  /**
+   * Filters whole entries before querying data from either metric source.
+   */
+  private function filterPublishedPlans(array $plans, ?string $source_override): array {
+    return array_filter($plans, fn (Plan $plan): bool => $this->publication->isAllowed($plan, $source_override));
   }
 
   /**
@@ -187,7 +222,8 @@ class PlanMetricResolver {
       unset($values['funding'], $values['outside_funding']);
       $source_values_available = !empty($values);
       $values += $this->getFtsFundingValues($plan);
-      $resolved[$plan_id] = new PlanMetricValues(Plan::DATA_SOURCE_GHO, $values, cacheTags: ['plan_id:' . $plan_id], sourceValuesAvailable: $source_values_available);
+      $dates = array_filter(array_map(fn (GhoFact $fact): ?string => $fact->getAsOfDate(), $facts));
+      $resolved[$plan_id] = new PlanMetricValues(Plan::DATA_SOURCE_GHO, $values, cacheTags: ['plan_id:' . $plan_id], sourceValuesAvailable: $source_values_available, sourceAsOfDate: $dates ? max($dates) : NULL);
     }
     return $resolved;
   }

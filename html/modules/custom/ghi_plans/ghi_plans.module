@@ -6,9 +6,11 @@
  */
 
 use Drupal\Component\Utility\Unicode;
+use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\ghi_base_objects\ApiObjects\Country;
 use Drupal\ghi_base_objects\Helpers\BaseObjectHelper;
+use Drupal\ghi_gho\Entity\GhoYear;
 use Drupal\ghi_plans\ApiObjects\Organization;
 use Drupal\ghi_plans\Entity\GoverningEntity;
 use Drupal\ghi_plans\Entity\Plan;
@@ -20,6 +22,19 @@ use Drupal\migrate\MigrateSkipRowException;
 use Drupal\migrate\Plugin\MigrateSourceInterface;
 use Drupal\migrate\Plugin\MigrationInterface;
 use Drupal\migrate\Row;
+
+/**
+ * Implements hook_ENTITY_TYPE_view().
+ */
+function ghi_plans_gho_year_view(array &$build, GhoYear $entity, EntityViewDisplayInterface $display, $view_mode) {
+  if (!$entity->isDefaultRevision()) {
+    return;
+  }
+  $view = \Drupal::request()->query->get('view') === 'publication' ? 'publication' : 'gho';
+  $preview = \Drupal::request()->query->get('preview') === 'figures' ? 'figures' : 'plans';
+  $build['preview'] = \Drupal::service('ghi_plans.gho_year_preview_builder')->build($entity, $view, $preview);
+  $build['#cache']['max-age'] = 0;
+}
 
 /**
  * Implements hook_entity_bundle_info_alter().

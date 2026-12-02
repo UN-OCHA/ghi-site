@@ -1,0 +1,7 @@
+services:
+  ghi_gho.year_range:
+    class: Drupal\ghi_gho\GhoYearRange
+    arguments: ['@entity_type.manager']
+  ghi_gho.publication:
+    class: Drupal\ghi_gho\GhoPublication
+    arguments: ['@entity_type.manager']

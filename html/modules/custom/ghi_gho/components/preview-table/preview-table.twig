@@ -1,0 +1,19 @@
+<div class="ghi-gho-table">
+  <table>
+    <caption class="visually-hidden">{{ caption }}</caption>
+    <thead>
+      <tr>{% for label in columns %}<th scope="col">{{ label }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          {% for key, label in columns %}
+            {% if loop.first %}<th scope="row">{{ row[key] }}</th>{% else %}<td data-label="{{ label }}" data-column="{{ key }}">{{ row[key] }}</td>{% endif %}
+          {% endfor %}
+        </tr>
+      {% else %}
+        <tr><td colspan="{{ columns|length }}">{{ empty }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

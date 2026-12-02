@@ -1,0 +1,40 @@
+.ghi-gho-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--gin-border-color, #d4d4d8);
+  border-radius: 0.75rem;
+  background: var(--gin-bg-layer, #fff);
+}
+
+.ghi-gho-summary__status {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  color: #694900;
+  border-radius: 1rem;
+  background: #fff0c2;
+  font-weight: 600;
+}
+
+.ghi-gho-summary__status--published {
+  color: #165b35;
+  background: #d9f3e5;
+}
+
+.ghi-gho-summary__description {
+  max-inline-size: 55rem;
+  margin-block: 0.75rem 0.5rem;
+}
+
+.ghi-gho-summary__changed {
+  margin: 0;
+  color: var(--gin-color-text-light, #555);
+  font-size: 0.875rem;
+}
+
+.ghi-gho-summary__actions .button {
+  margin: 0;
+}

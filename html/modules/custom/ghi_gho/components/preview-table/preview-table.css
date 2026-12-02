@@ -1,0 +1,108 @@
+.ghi-gho-table {
+  margin-block: 1.5rem;
+}
+
+.ghi-gho-table table {
+  margin: 0;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  inline-size: 100%;
+}
+
+.ghi-gho-table thead th {
+  position: sticky;
+  z-index: 1;
+  padding: 1rem 0.5rem;
+  vertical-align: bottom;
+  border-block-end: 2px solid var(--gin-border-color, #d4d4d8);
+  background: var(--gin-bg-layer, #fff);
+  inset-block-start: var(--drupal-displace-offset-top, 0);
+  overflow-wrap: anywhere;
+}
+
+.ghi-gho-table thead th:first-child {
+  inline-size: 25%;
+}
+
+.ghi-gho-table tbody th,
+.ghi-gho-table tbody td {
+  padding: 1rem 0.5rem;
+  vertical-align: middle;
+  border-block-end: 1px solid var(--gin-border-color, #d4d4d8);
+  overflow-wrap: anywhere;
+}
+
+.ghi-gho-table tbody th {
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.ghi-gho-table tbody td {
+  font-variant-numeric: tabular-nums;
+}
+
+.ghi-gho-table td:not([data-column="data_status"], [data-column="reason"]) {
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 75rem) {
+  .ghi-gho-table table,
+  .ghi-gho-table tbody {
+    display: block;
+  }
+
+  .ghi-gho-table thead {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+
+  .ghi-gho-table tbody {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .ghi-gho-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--gin-border-color, #d4d4d8);
+    border-radius: 0.5rem;
+    background: var(--gin-bg-layer, #fff);
+  }
+
+  .ghi-gho-table tbody th,
+  .ghi-gho-table tbody td {
+    display: block;
+    padding: 1rem;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .ghi-gho-table td:not([data-column="data_status"], [data-column="reason"]) {
+    white-space: normal;
+    font-size: 1rem;
+  }
+
+  .ghi-gho-table tbody th,
+  .ghi-gho-table td[data-column="data_status"],
+  .ghi-gho-table td[data-column="reason"] {
+    grid-column: 1 / -1;
+  }
+
+  .ghi-gho-table tbody th {
+    border-block-end: 1px solid var(--gin-border-color, #d4d4d8);
+    font-weight: 600;
+  }
+
+  .ghi-gho-table tbody td::before {
+    display: block;
+    margin-block-end: 0.25rem;
+    content: attr(data-label);
+    color: var(--gin-color-text-light, #555);
+    font-size: 0.8125rem;
+  }
+}

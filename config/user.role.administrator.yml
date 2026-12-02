@@ -50,6 +50,7 @@ dependencies:
     - ghi_content
     - ghi_embargoed_access
     - ghi_geojson
+    - ghi_gho
     - ghi_plans
     - ghi_sections
     - ghi_subpages
@@ -196,6 +197,7 @@ permissions:
   - 'edit terms in team'
   - 'import block from configuration code'
   - 'import page layout configuration code'
+  - 'manage gho publication'
   - 'manage operation page structure'
   - 'manage plan metric source'
   - 'publish any content'

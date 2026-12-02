@@ -20,6 +20,7 @@ use Drupal\ghi_blocks\Traits\TableSoftLimitTrait;
 use Drupal\ghi_blocks\Traits\TableTrait;
 use Drupal\ghi_homepage\Entity\Homepage;
 use Drupal\ghi_plans\Helpers\FinancialLabel;
+use Drupal\ghi_plans\PlanPublication;
 use Drupal\hpc_common\Helpers\ThemeHelper;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
 use Drupal\hpc_downloads\Interfaces\HPCDownloadExcelInterface;
@@ -73,7 +74,7 @@ class HistoricalTrends extends GHIBlockBase implements FrontendTableBlockInterfa
    */
   public function getCacheTags() {
     // Publishing a new homepage must also invalidate an already cached table.
-    return Cache::mergeTags(parent::getCacheTags(), ['node_list:homepage']);
+    return Cache::mergeTags(parent::getCacheTags(), array_merge(['node_list:homepage'], PlanPublication::CACHE_TAGS));
   }
 
   /**

@@ -1,0 +1,8 @@
+<section class="ghi-gho-summary" aria-label="{{ 'Publication status'|t }}">
+  <div>
+    <span class="ghi-gho-summary__status{{ published ? ' ghi-gho-summary__status--published' : '' }}">{{ status }}</span>
+    <p class="ghi-gho-summary__description">{{ description }}</p>
+    <p class="ghi-gho-summary__changed">{{ changed }}</p>
+  </div>
+  {% if actions %}<div class="ghi-gho-summary__actions">{{ actions }}</div>{% endif %}
+</section>

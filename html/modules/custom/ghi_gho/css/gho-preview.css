@@ -1,0 +1,83 @@
+.ghi-gho-year > .ghi-gho-summary {
+  margin-block-end: 1.5rem;
+}
+
+.ghi-gho-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-end: 1px solid var(--gin-border-color, #d4d4d8);
+}
+
+.ghi-gho-views li {
+  margin: 0;
+  padding: 0;
+}
+
+.ghi-gho-views a {
+  display: block;
+  padding: 1rem 0.5rem;
+  text-decoration: none;
+  border-block-end: 3px solid transparent;
+  font-weight: 600;
+}
+
+.ghi-gho-views a[aria-current="page"] {
+  color: var(--gin-color-primary, #005ea8);
+  border-block-end-color: currentcolor;
+}
+
+.ghi-gho-views--secondary {
+  margin-block: 1rem;
+}
+
+.ghi-gho-views--secondary a {
+  padding-block: 0.75rem;
+  font-weight: 400;
+}
+
+.ghi-gho-key-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+  margin-block: 1.5rem;
+}
+
+.ghi-gho-key-figures > div {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  border: 1px solid var(--gin-border-color, #d4d4d8);
+  border-radius: 0.75rem;
+  background: var(--gin-bg-layer, #fff);
+}
+
+.ghi-gho-key-figures strong {
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.ghi-gho-statistics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+  margin-block: 1.25rem;
+}
+
+.ghi-gho-statistics > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.ghi-gho-statistics strong {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.ghi-gho-statistics span {
+  color: var(--gin-color-text-light, #555);
+}
