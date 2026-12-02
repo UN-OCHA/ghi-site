@@ -97,6 +97,52 @@ class WizardTest extends BrowserTestBase {
   }
 
   /**
+   * Tests creating a Section from a long regional Plan autocomplete value.
+   */
+  public function testCreateSectionWithLongPlanLabel(): void {
+    $countries = [];
+    foreach (['Central African Republic', 'Chad', 'Egypt', 'Ethiopia', 'Kenya', 'Libya', 'South Sudan', 'Uganda'] as $name) {
+      $countries[] = $this->createBaseObject(['type' => 'country', 'name' => $name]);
+    }
+    $plan = $this->createBaseObject([
+      'type' => 'plan',
+      'name' => 'Sudan Emergency: Regional Refugee Response Plan 2027',
+      'field_year' => 2027,
+      'field_country' => array_map(static fn ($country) => ['target_id' => $country->id()], $countries),
+    ]);
+
+    $this->drupalGet('/node/add/section/plan');
+    $autocomplete_path = $this->assertSession()->fieldExists('Plan')->getAttribute('data-autocomplete-path');
+    $this->drupalGet($autocomplete_path, ['query' => ['q' => 'Sudan Emergency']]);
+    $matches = json_decode($this->getSession()->getPage()->getContent(), TRUE, 512, JSON_THROW_ON_ERROR);
+    $this->assertCount(1, $matches);
+    $value = $matches[0]['value'];
+    $this->assertGreaterThan(128, mb_strlen($value));
+    foreach ($countries as $country) {
+      $this->assertStringContainsString($country->label(), $value);
+    }
+    $this->assertSame($plan->id(), EntityAutocomplete::extractEntityIdFromAutocompleteInput($value));
+
+    $this->drupalGet('/node/add/section/plan');
+    $this->submitForm(['base_object' => $value], 'Next');
+    $this->assertSession()->fieldExists('Tags');
+    $this->assertFalse($this->assertSession()->fieldExists('Plan')->hasAttribute('maxlength'));
+    $this->submitForm(['tags' => json_encode([['value' => 'Regional response']])], 'Next');
+    $this->submitForm([], 'Next');
+    $this->assertSession()->fieldValueEquals('Title', $plan->label());
+    $this->submitForm([], 'Create section');
+    $this->assertSession()->pageTextContains('Created Section for ' . $plan->label());
+
+    $sections = $this->container->get('entity_type.manager')->getStorage('node')->loadByProperties([
+      'type' => 'section',
+      'field_base_object' => $plan->id(),
+    ]);
+    $this->assertCount(1, $sections);
+    $section = reset($sections);
+    $this->assertSame($plan->label(), $section->getTitle());
+  }
+
+  /**
    * Tests completing the shortened Plan workflow and saving its references.
    */
   public function testCreatePlanSection(): void {
@@ -334,7 +380,7 @@ class WizardTest extends BrowserTestBase {
       'field_short_name' => ['type' => 'string', 'label' => 'Short name'],
     ]);
     $this->createBaseObjectType(['id' => 'country', 'label' => 'Country']);
-    $this->createEntityReferenceField('base_object', 'plan', 'field_country', 'Countries', 'base_object', 'default', ['target_bundles' => ['country']]);
+    $this->createEntityReferenceField('base_object', 'plan', 'field_country', 'Countries', 'base_object', 'default', ['target_bundles' => ['country']], FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED);
     $this->drupalCreateContentType([
       'type' => 'section',
       'name' => 'Section',
