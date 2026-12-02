@@ -1,0 +1,27 @@
+uuid: d1161ee3-c2df-487a-bdc2-a02cb785a9b3
+langcode: en
+status: true
+dependencies:
+  config:
+    - crop.type.14x5
+  module:
+    - crop
+name: 14x5_960
+label: '14x5 @ 960'
+effects:
+  32c2d33a-5011-4ba5-9a1d-d0fbf41b30cd:
+    uuid: 32c2d33a-5011-4ba5-9a1d-d0fbf41b30cd
+    id: crop_crop
+    weight: 1
+    data:
+      crop_type: 14x5
+      automatic_crop_provider: null
+  1ae4cf7f-ab87-406d-8d0e-0f8305ee8fde:
+    uuid: 1ae4cf7f-ab87-406d-8d0e-0f8305ee8fde
+    id: image_scale_and_crop
+    weight: 3
+    data:
+      width: 960
+      height: 343
+      anchor: center-center
+pipeline: __default__
