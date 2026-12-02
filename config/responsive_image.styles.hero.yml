@@ -5,38 +5,34 @@ dependencies:
   config:
     - image.style.14x5_1200
     - image.style.14x5_1400
+    - image.style.14x5_1920
     - image.style.14x5_240
+    - image.style.14x5_2400
+    - image.style.14x5_2800
     - image.style.14x5_480
     - image.style.14x5_720
+    - image.style.14x5_960
   theme:
     - common_design
 id: hero
 label: Hero
 image_style_mappings:
   -
-    image_mapping_type: image_style
-    image_mapping: 14x5_1400
-    breakpoint_id: common_design.xxl
-    multiplier: 1x
-  -
-    image_mapping_type: image_style
-    image_mapping: 14x5_1200
-    breakpoint_id: common_design.xl
-    multiplier: 1x
-  -
-    image_mapping_type: image_style
-    image_mapping: 14x5_720
-    breakpoint_id: common_design.md
-    multiplier: 1x
-  -
-    image_mapping_type: image_style
-    image_mapping: 14x5_480
-    breakpoint_id: common_design.sm
-    multiplier: 1x
-  -
-    image_mapping_type: image_style
-    image_mapping: 14x5_480
+    image_mapping_type: sizes
+    image_mapping:
+      # Match the full-width hero below the 1400px page-width cap.
+      sizes: '(min-width: 1400px) 1400px, 100vw'
+      sizes_image_styles:
+        - 14x5_240
+        - 14x5_480
+        - 14x5_720
+        - 14x5_960
+        - 14x5_1200
+        - 14x5_1400
+        - 14x5_1920
+        - 14x5_2400
+        - 14x5_2800
     breakpoint_id: common_design.xs
-    multiplier: 2x
+    multiplier: 1x
 breakpoint_group: common_design
 fallback_image_style: 14x5_240
