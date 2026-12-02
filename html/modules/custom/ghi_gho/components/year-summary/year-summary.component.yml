@@ -1,0 +1,13 @@
+name: GHO year summary
+status: stable
+props:
+  type: object
+  properties:
+    published:
+      type: boolean
+    status:
+      type: string
+    description:
+      type: string
+    changed:
+      type: string

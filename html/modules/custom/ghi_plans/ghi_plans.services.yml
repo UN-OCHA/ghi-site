@@ -1,7 +1,16 @@
 services:
+  ghi_plans.gho_year_preview_builder:
+    class: Drupal\ghi_plans\GhoYearPreviewBuilder
+    arguments: ['@ghi_plans.gho_year_preview', '@string_translation']
+  ghi_plans.gho_year_preview:
+    class: Drupal\ghi_plans\GhoYearPreview
+    arguments: ['@entity_type.manager', '@ghi_plans.plan_metric_resolver', '@ghi_plans.publication']
+  ghi_plans.publication:
+    class: Drupal\ghi_plans\PlanPublication
+    arguments: ['@?ghi_gho.publication']
   ghi_plans.plan_metric_resolver:
     class: Drupal\ghi_plans\PlanMetricResolver
-    arguments: ['@plugin.manager.fabric_query_manager']
+    arguments: ['@plugin.manager.fabric_query_manager', '@ghi_plans.publication', '@current_user']
   ghi_plans.plan_financial_data_manager:
     class: Drupal\ghi_plans\PlanFinancialDataManager
     arguments: ['@entity_type.manager', '@state', '@plugin.manager.fabric_query_manager']

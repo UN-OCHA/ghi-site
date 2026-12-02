@@ -1,0 +1,13 @@
+name: Publication status chip
+status: stable
+props:
+  type: object
+  required:
+    - state
+    - label
+  properties:
+    state:
+      type: string
+      enum: [published, draft, missing]
+    label:
+      type: string

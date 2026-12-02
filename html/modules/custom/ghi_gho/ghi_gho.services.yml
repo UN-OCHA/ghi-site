@@ -1,0 +1,13 @@
+services:
+  ghi_gho.frontpage_state_builder:
+    class: Drupal\ghi_gho\FrontpageStateBuilder
+    arguments: ['@ghi_gho.homepage_publication', '@string_translation', '@form_builder']
+  ghi_gho.homepage_publication:
+    class: Drupal\ghi_gho\HomepagePublication
+    arguments: ['@entity_type.manager', '@config.factory']
+  ghi_gho.year_range:
+    class: Drupal\ghi_gho\GhoYearRange
+    arguments: ['@entity_type.manager']
+  ghi_gho.publication:
+    class: Drupal\ghi_gho\GhoPublication
+    arguments: ['@entity_type.manager']

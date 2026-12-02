@@ -22,6 +22,7 @@ class PlanTest extends BaseObjectKernelTestBase {
    */
   protected static $modules = [
     'options',
+    'ghi_gho',
     'ghi_plans',
   ];
 

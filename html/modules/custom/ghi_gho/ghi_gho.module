@@ -1,0 +1,119 @@
+<?php
+
+/**
+ * @file
+ * Provides GHO publication administration.
+ */
+
+use Drupal\Component\Serialization\Json;
+use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
+use Drupal\Core\Url;
+use Drupal\ghi_gho\Entity\GhoYear;
+
+/**
+ * Implements hook_ENTITY_TYPE_view().
+ */
+function ghi_gho_gho_year_view(array &$build, GhoYear $entity, EntityViewDisplayInterface $display, $view_mode) {
+  // Keep the integer label's field formatter out of the page heading.
+  unset($build['year']);
+  $build['#cache']['max-age'] = 0;
+  $build['#attached']['library'][] = 'ghi_gho/admin';
+  $published = $entity->isPublished();
+  $build['overview'] = [
+    '#type' => 'component',
+    '#component' => 'ghi_gho:year-summary',
+    '#props' => [
+      'description' => (string) ($published
+        ? t('GHO figures are public for eligible plans.')
+        : t('GHO figures are not public. Review the data, then publish when ready.')),
+      'changed' => (string) t('Last changed @date by @author', [
+        '@date' => \Drupal::service('date.formatter')->format($entity->getRevisionCreationTime(), 'short'),
+        '@author' => $entity->getRevisionUserId() ? $entity->getRevisionUser()?->getDisplayName() : t('System'),
+      ]),
+    ],
+  ];
+  // Historical revisions are read-only and must not offer current actions.
+  if (!$entity->isDefaultRevision()) {
+    $build['overview']['#props']['published'] = $published;
+    $build['overview']['#props']['status'] = (string) ($published ? t('Published', [], ['context' => 'GHO publication']) : t('Draft'));
+    return;
+  }
+  $views = [];
+  if (\Drupal::moduleHandler()->moduleExists('ghi_plans')) {
+    $views = ['gho' => t('Available GHO data'), 'publication' => t('Publication preview')];
+  }
+  $views['frontpage'] = t('Frontpage state');
+  $selected = \Drupal::request()->query->get('view');
+  $selected = isset($views[$selected ?? '']) ? $selected : array_key_first($views);
+  $links = [];
+  foreach ($views as $key => $label) {
+    $links[$key] = [
+      'title' => $label,
+      'url' => Url::fromRoute('entity.gho_year.canonical', ['gho_year' => $entity->id()], ['query' => ['view' => $key]]),
+      'attributes' => $key === $selected ? ['aria-current' => 'page'] : [],
+    ];
+  }
+  $build['navigation'] = [
+    '#type' => 'html_tag',
+    '#tag' => 'nav',
+    '#attributes' => ['aria-label' => t('GHO year views')],
+    'links' => ['#theme' => 'links', '#links' => $links, '#attributes' => ['class' => ['ghi-gho-views']]],
+  ];
+  if ($selected === 'frontpage') {
+    $build['preview'] = \Drupal::service('ghi_gho.frontpage_state_builder')->build($entity);
+  }
+}
+
+/**
+ * Implements hook_theme_suggestions_HOOK_alter().
+ */
+function ghi_gho_theme_suggestions_page_title_alter(array &$suggestions, array $variables) {
+  if (\Drupal::routeMatch()->getRouteName() === 'entity.gho_year.canonical') {
+    $suggestions[] = 'page_title__gho_year';
+  }
+}
+
+/**
+ * Implements hook_preprocess_HOOK().
+ */
+function ghi_gho_preprocess_page_title(array &$variables) {
+  $route = \Drupal::routeMatch();
+  $entity = $route->getParameter('gho_year');
+  if ($route->getRouteName() !== 'entity.gho_year.canonical' || !$entity instanceof GhoYear) {
+    return;
+  }
+  $published = $entity->isPublished();
+  $variables['gho_status'] = [
+    '#type' => 'component',
+    '#component' => 'ghi_gho:publication-status',
+    '#props' => [
+      'state' => $published ? 'published' : 'draft',
+      'label' => (string) ($published ? t('Published', [], ['context' => 'GHO publication']) : t('Draft')),
+    ],
+    '#cache' => ['max-age' => 0],
+    '#attached' => ['library' => ['ghi_gho/admin']],
+  ];
+  $variables['gho_action'] = [
+    '#type' => 'link',
+    '#title' => $published ? t('Unpublish', [], ['context' => 'GHO publication']) : t('Publish GHO @year', ['@year' => $entity->label()]),
+    '#url' => Url::fromRoute($published ? 'entity.gho_year.unpublish' : 'entity.gho_year.publish', ['gho_year' => $entity->id()]),
+    '#attributes' => [
+      'class' => ['button', 'use-ajax', $published ? 'button--secondary' : 'button--primary'],
+      'data-dialog-type' => 'modal',
+      'data-dialog-options' => Json::encode(['width' => 640]),
+    ],
+  ];
+}
+
+/**
+ * Implements hook_theme().
+ */
+function ghi_gho_theme() {
+  return [
+    'gho_year' => ['render element' => 'elements'],
+    'page_title__gho_year' => [
+      'base hook' => 'page_title',
+      'template' => 'page-title--gho-year',
+    ],
+  ];
+}

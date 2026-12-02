@@ -1,0 +1,9 @@
+{{ title_prefix }}
+<div class="ghi-gho-heading">
+  <div class="ghi-gho-heading__title">
+    {% if title %}<h1{{ title_attributes.addClass('page-title') }}>{{ title }}</h1>{% endif %}
+    {{ gho_status }}
+  </div>
+  {% if gho_action %}<div class="ghi-gho-heading__actions">{{ gho_action }}</div>{% endif %}
+</div>
+{{ title_suffix }}

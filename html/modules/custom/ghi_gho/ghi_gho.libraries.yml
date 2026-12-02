@@ -1,0 +1,6 @@
+admin:
+  dependencies:
+    - core/drupal.dialog.ajax
+  css:
+    component:
+      css/gho-preview.css: {}

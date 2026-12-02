@@ -1,0 +1,5 @@
+entity.gho_year.add_form:
+  title: 'Add GHO year'
+  route_name: entity.gho_year.add_form
+  appears_on:
+    - entity.gho_year.collection

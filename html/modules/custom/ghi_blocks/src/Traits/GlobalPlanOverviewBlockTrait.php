@@ -2,10 +2,21 @@
 
 namespace Drupal\ghi_blocks\Traits;
 
+use Drupal\Core\Cache\Cache;
+use Drupal\ghi_plans\PlanPublication;
+
 /**
  * Trait for global plan overview blocks.
  */
 trait GlobalPlanOverviewBlockTrait {
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getCacheTags() {
+    // Empty overviews must become visible after their year is published too.
+    return Cache::mergeTags(parent::getCacheTags(), PlanPublication::CACHE_TAGS);
+  }
 
   /**
    * Get the plan overview query.
