@@ -98,6 +98,8 @@ class SectionWizard extends NodeWizardBase {
     $form['base_object'] = [
       '#type' => 'entity_autocomplete',
       '#target_type' => 'base_object',
+      // Generated labels include country lists; only the entity ID is stored.
+      '#maxlength' => NULL,
       '#title' => $base_object_type->label(),
       '#description' => $base_object_type->id() === 'plan' ? $this->t('Search by name, short name, year, or country. Plans that already have a section are not listed.') : $this->t('Select a country for this section.'),
       '#default_value' => $base_object,
