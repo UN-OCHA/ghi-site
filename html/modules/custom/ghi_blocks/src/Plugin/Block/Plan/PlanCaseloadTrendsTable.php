@@ -134,7 +134,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
         [
           $this->getPluginId(),
           $this->getUuid(),
-          $this->getPageNode()?->toUrl()?->toString() ?? $this->getCurrentUri(),
+          $this->getLayoutPageUri(),
         ],
       ],
       '#create_placeholder' => TRUE,
@@ -145,7 +145,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
         'max-age' => $this->getCacheMaxAge(),
         // Adding these cache keys here will trigger autoplaceholdering.
         'keys' => [
-          $this->getPageNode()?->toUrl()?->toString() ?? $this->getCurrentUri(),
+          $this->getLayoutPageUri(),
           \Drupal::request()->query->get('bs'),
         ],
       ],

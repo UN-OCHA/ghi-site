@@ -2,6 +2,7 @@
 
 namespace Drupal\Tests\ghi_templates\Kernel;
 
+use Drupal\Core\Access\AccessManagerInterface;
 use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Plugin\Context\Context;
 use Drupal\Core\Plugin\Context\ContextDefinition;
@@ -13,15 +14,22 @@ use Drupal\Tests\ghi_sections\Traits\SectionTestTrait;
 use Drupal\Tests\ghi_subpages\Traits\SubpageTestTrait;
 use Drupal\ghi_base_objects\Entity\BaseObject;
 use Drupal\ghi_blocks\Access\BlockPlacementAccess;
+use Drupal\ghi_blocks\Controller\AjaxBlockController;
 use Drupal\ghi_blocks\LayoutBuilder\AllowedBlockDefinitions;
 use Drupal\ghi_sections\Entity\SectionNodeInterface;
 use Drupal\ghi_subpages\Entity\SubpageNodeInterface;
 use Drupal\ghi_subpages\SubpageManager;
 use Drupal\ghi_templates\Entity\PageTemplate;
+use Drupal\hpc_common\EventSubscriber\BlockComponentRenderArray;
+use Drupal\hpc_common\Helpers\BlockHelper;
+use Drupal\layout_builder\Event\SectionComponentBuildRenderArrayEvent;
 use Drupal\layout_builder\Plugin\SectionStorage\OverridesSectionStorage;
 use Drupal\layout_builder\Section;
 use Drupal\layout_builder\SectionComponent;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Route;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Tests the creation and validation of page template entities.
@@ -370,6 +378,92 @@ class PageTemplateCreateTest extends KernelTestBase {
     $this->assertSame($source->id(), $plugin->getContextValue('entity')->id());
     $this->assertSame('Source field value', $plugin->getContextValue('entity')->label());
     $this->assertSame('layout_builder.entity', $source_component->get('configuration')['context_mapping']['entity']);
+  }
+
+  /**
+   * Tests lazy rendering uses copied components and retains source contexts.
+   */
+  public function testLazyTemplateBlock(): void {
+    $this->enableModules(['file', 'hpc_common', 'hpc_downloads', 'ghi_plans', 'ghi_form_elements', 'ghi_blocks']);
+    $this->installEntitySchema('file');
+    $this->config('ghi_blocks.block_settings')->set('lazy_load', TRUE)->save();
+    $source = $this->createSection();
+    $plan = $source->getBaseObject();
+    $configuration = [
+      'id' => 'plan_headline_figures',
+      'context_mapping' => ['node' => 'node', 'plan' => $plan->getUniqueIdentifier()],
+      'hpc' => [
+        'key_figures' => [
+          'items' => [
+            ['id' => 1, 'item_type' => 'item_group', 'config' => ['label' => 'Figures']],
+            [
+              'id' => 2,
+              'pid' => 1,
+              'item_type' => 'label_value',
+              'config' => ['label' => 'People in need', 'value' => 100],
+            ],
+          ],
+        ],
+      ],
+    ];
+    $component = new SectionComponent($this->container->get('uuid')->generate(), 'content', $configuration);
+    $source->get(OverridesSectionStorage::FIELD_NAME)->setValue([new Section('layout_onecol', [], [$component])]);
+    $source->save();
+    $template = PageTemplate::create([
+      'title' => 'Template with lazy figures',
+      'field_entity_reference' => ['target_id' => $source->id()],
+    ]);
+    $template->save();
+    $this->container->get('router.builder')->rebuild();
+
+    $copied = array_values($template->get(OverridesSectionStorage::FIELD_NAME)->getSections()[0]->getComponents())[0];
+    $this->assertNotSame($component->getUuid(), $copied->getUuid());
+    $contexts = ['layout_builder.entity' => EntityContext::fromEntity($template)];
+    ghi_templates_layout_builder_view_context_alter($contexts);
+    $event = new SectionComponentBuildRenderArrayEvent($copied, $contexts);
+    (new BlockComponentRenderArray())->onBuildRender($event);
+    $plugin = $event->getPlugin();
+    $build = $plugin->build();
+    [$callback, $arguments] = $build['content']['#lazy_builder'];
+    $this->assertSame($template->toUrl()->toString(), $arguments[2]);
+
+    $access_manager = $this->createMock(AccessManagerInterface::class);
+    $access_manager->method('checkRequest')->willReturnOnConsecutiveCalls(TRUE, TRUE, TRUE, FALSE);
+    $this->container->set('access_manager', $access_manager);
+    $restored = BlockHelper::getBlockInstance($arguments[2], $arguments[0], $arguments[1]);
+    $this->assertNotNull($restored);
+    $this->assertSame($source->id(), $restored->getContextValue('node')->id());
+    $this->assertSame($plan->id(), $restored->getContextValue('plan')->id());
+    $content = $callback(...$arguments);
+    $this->assertSame(100, $content[0]['#tabs'][0]['items']['#items'][0]['#wrapper_attributes']['data-raw-value']);
+
+    // A switcher must rebuild the copied component rather than falling back
+    // to the source node's layout and a selector shared by all block instances.
+    $dispatcher = $this->createMock(EventDispatcherInterface::class);
+    $dispatcher->expects($this->once())->method('dispatch')->willReturnCallback(function (SectionComponentBuildRenderArrayEvent $event) use ($copied) {
+      $this->assertSame($copied->getUuid(), $event->getComponent()->getUuid());
+      $event->setBuild(['#markup' => 'Updated template component']);
+      return $event;
+    });
+    $this->container->set('event_dispatcher', $dispatcher);
+    $request_stack = $this->container->get('request_stack');
+    $request = Request::create('/load-block', 'GET', [
+      'current_uri' => $arguments[2],
+      '_wrapper_format' => 'drupal_ajax',
+    ]);
+    $request->attributes->set('_route', 'ghi_blocks.load_block');
+    $request->attributes->set('_route_object', new Route('/load-block'));
+    $request_stack->push($request);
+    try {
+      $response = AjaxBlockController::create($this->container)->loadBlock($arguments[0], $arguments[1]);
+    }
+    finally {
+      $request_stack->pop();
+    }
+    $command = $response->getCommands()[0];
+    $this->assertSame('.ghi-block-' . $copied->getUuid(), $command['selector']);
+    $this->assertSame('Updated template component', (string) $command['data']);
+    $this->assertNull(BlockHelper::getBlockInstance($arguments[2], $arguments[0], $arguments[1]));
   }
 
   /**

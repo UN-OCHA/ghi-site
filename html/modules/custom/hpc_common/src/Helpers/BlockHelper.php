@@ -3,6 +3,7 @@
 namespace Drupal\hpc_common\Helpers;
 
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Plugin\Context\EntityContext;
 use Drupal\hpc_common\Plugin\HPCBlockBase;
 use Drupal\hpc_downloads\Interfaces\HPCDownloadContainerInterface;
 use Drupal\layout_builder\LayoutEntityHelperTrait;
@@ -112,6 +113,7 @@ class BlockHelper {
     // 1. Page manager pages, which might also contain a content container with
     //    more elements defined in it.
     // 2. Node views that are build by layout_builder.
+    // 3. Other content entity views, including saved page templates.
     if (($page_parameters['section_storage'] ?? NULL) instanceof SectionStorageInterface) {
       // Other callers also use this helper, so require editor access before
       // exposing configuration that has not been saved to the public page.
@@ -139,6 +141,25 @@ class BlockHelper {
       // but let's plan ahead and support all bundles.
       $entity = $page_parameters['node'];
       $block = self::getBlockInstanceFromEntity($entity, $plugin_id, $block_uuid);
+    }
+    elseif (($page_parameters['_entity'] ?? NULL) instanceof ContentEntityInterface && $page_parameters['_entity']->hasField(OverridesSectionStorage::FIELD_NAME)) {
+      // These layouts can belong to administrative entities. Require access
+      // to their page before exposing their blocks through AJAX or downloads.
+      $request = Request::create($uri);
+      $request->attributes->add($page_parameters);
+      if (!\Drupal::service('access_manager')->checkRequest($request)) {
+        return NULL;
+      }
+      $entity = $page_parameters['_entity'];
+      $block = self::getBlockInstanceFromEntity($entity, $plugin_id, $block_uuid);
+      if ($block instanceof HPCBlockBase) {
+        // Recreate the same source-node and base-object contexts used when
+        // rendering a saved template through Layout Builder.
+        $contexts = ['layout_builder.entity' => EntityContext::fromEntity($entity)];
+        \Drupal::moduleHandler()->alter('layout_builder_view_context', $contexts);
+        \Drupal::service('context.handler')->applyContextMapping($block, $contexts);
+        $block->setContext('layout_builder.entity', $contexts['layout_builder.entity']);
+      }
     }
 
     if (!$block || !$block instanceof HPCBlockBase) {
