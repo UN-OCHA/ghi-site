@@ -2,6 +2,11 @@ autocomplete_suggestions:
   css:
     component:
       css/autocomplete_suggestions.css: {}
+  js:
+    js/link_autocomplete.js: {}
+  dependencies:
+    - core/drupal.autocomplete
+    - core/once
 
 configuration_container:
   version: VERSION
@@ -35,17 +40,19 @@ entity_select:
     component:
       css/entity_select.css: {}
 
-active_tags:
+tagify:
   css:
     component:
-      css/active_tags.css: {}
+      css/tagify.css: {}
   js:
-    js/tag_autocomplete.js: {}
+    js/tagify.js: {}
   dependencies:
     - core/jquery
     - core/drupal
     - core/once
-    - active_tags/assets.gin
+    - core/drupal.debounce
+    - core/sortable
+    - tagify/tagify
 
 attachment_select:
   css:

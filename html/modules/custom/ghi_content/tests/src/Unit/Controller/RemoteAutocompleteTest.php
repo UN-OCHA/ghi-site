@@ -3,6 +3,7 @@
 namespace Drupal\Tests\ghi_content\Unit\Controller;
 
 use Drupal\Tests\UnitTestCase;
+use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\ghi_content\Controller\RemoteController;
 use Drupal\ghi_content\RemoteContent\HpcContentModule\RemoteArticle;
 use Drupal\ghi_content\RemoteContent\HpcContentModule\RemoteDocument;
@@ -17,6 +18,16 @@ use Symfony\Component\HttpFoundation\Request;
  */
 #[Group('ghi_content')]
 class RemoteAutocompleteTest extends UnitTestCase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    $container = new ContainerBuilder();
+    $container->set('string_translation', $this->getStringTranslationStub());
+    \Drupal::setContainer($container);
+  }
 
   /**
    * Tests escaped, deduplicated tags that never enter the selected value.
@@ -41,6 +52,9 @@ class RemoteAutocompleteTest extends UnitTestCase {
     $response = $controller->{'autocomplete' . ucfirst($type)}($source, new Request(['q' => 'Long title']));
     $matches = json_decode($response->getContent(), TRUE, 512, JSON_THROW_ON_ERROR);
     $this->assertSame($title . ' (42)', $matches[0]['value']);
+    $this->assertSame($title, $matches[0]['tagify']['title']);
+    $this->assertSame('42', $matches[0]['tagify']['value']);
+    $this->assertSame(['GHO', '2027', '<img src=x onerror=alert(1)>'], $matches[0]['tagify']['metadata'][0]['values']);
     $this->assertStringContainsString('ghi-autocomplete-suggestion__metadata', $matches[0]['label']);
     $this->assertSame(1, substr_count($matches[0]['label'], 'GHO'));
     $this->assertStringContainsString('&lt;script&gt;', $matches[0]['label']);

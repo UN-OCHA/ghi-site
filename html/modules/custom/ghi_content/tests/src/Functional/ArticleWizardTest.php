@@ -79,6 +79,7 @@ class ArticleWizardTest extends BrowserTestBase {
     $this->assertSession()->buttonExists('Next')->click();
 
     $this->assertSession()->pageTextContains('Type the title of an article to see suggestions.');
+    $this->assertSession()->pageTextNotContains('Select the source of the article.');
     $this->assertSession()->elementExists('css', 'input[data-drupal-selector="edit-article"]');
 
     $article_input = $this->getSession()->getPage()->findField('article');
@@ -88,6 +89,7 @@ class ArticleWizardTest extends BrowserTestBase {
     $this->assertSession()->buttonExists('Next')->click();
 
     $this->assertSession()->pageTextContains('Optional: Change the title for this Article page.');
+    $this->assertSession()->pageTextNotContains('Type the title of an article to see suggestions.');
     $this->assertSession()->elementExists('css', 'input[data-drupal-selector="edit-title"]');
     $this->assertSession()->buttonExists('Create Article page')->click();
 

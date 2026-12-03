@@ -10,6 +10,7 @@ use Drupal\ghi_content\RemoteContent\RemoteDocumentInterface;
 use Drupal\ghi_content\RemoteSource\RemoteSourceInterface;
 use Drupal\ghi_content\RemoteSource\RemoteSourceManager;
 use Drupal\ghi_form_elements\Helpers\AutocompleteSuggestion;
+use Drupal\ghi_form_elements\Helpers\TagifyIntegration;
 use GuzzleHttp\Exception\ClientException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -110,6 +111,7 @@ class RemoteController extends ControllerBase {
     $tags = array_unique(array_merge($content->getContentSpaceTags() ?? [], $content->getContentTags() ?? []));
     return [
       'value' => $title . ' (' . $content->getId() . ')',
+      'tagify' => TagifyIntegration::remoteItem($content),
       'label' => (string) AutocompleteSuggestion::label($title, $tags ? [$this->t('Tags: @tags', ['@tags' => implode(', ', $tags)])] : []),
     ];
   }

@@ -88,7 +88,7 @@ class TagAutocomplete extends FormElementBase {
 
     $element['#wrapper_attributes']['data-drupal-selector'] = $name;
     $element['tag_ids'] = [
-      '#type' => 'entity_autocomplete_active_tags',
+      '#type' => 'entity_autocomplete',
       '#title' => t('Tags'),
       '#description' => $element['#description'] ?? t('Select the tags.'),
       '#target_type' => 'taxonomy_term',
@@ -98,19 +98,12 @@ class TagAutocomplete extends FormElementBase {
       ],
       '#tags' => TRUE,
       '#default_value' => $default_tags,
-      '#attached' => [
-        'library' => ['ghi_form_elements/active_tags'],
-      ],
-      '#element_validate' => ['ghi_form_elements_entity_autocomplete_active_tags_element_validate'],
+      '#ghi_tagify_fixed_ids' => $element['#disabled_tags'] ?: [],
       '#maxlength' => NULL,
       '#ajax' => $element['#ajax'] ?: NULL,
     ];
     unset($element['#title']);
     unset($element['#description']);
-
-    if (!empty($element['#disabled_tags'])) {
-      $element['#wrapper_attributes']['disabled-tags'] = implode('-', $element['#disabled_tags']);
-    }
 
     $element['tag_op'] = [
       '#type' => 'checkbox',

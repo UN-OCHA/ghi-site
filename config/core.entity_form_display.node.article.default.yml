@@ -121,14 +121,10 @@ content:
       wrapper: 0
     third_party_settings: {  }
   field_content_space:
-    type: entity_reference_autocomplete
+    type: options_select
     weight: 11
     region: content
-    settings:
-      match_operator: CONTAINS
-      match_limit: 10
-      size: 60
-      placeholder: ''
+    settings: {  }
     third_party_settings: {  }
   field_display_hero_image:
     type: boolean_checkbox
