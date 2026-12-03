@@ -73,6 +73,7 @@ class ArticleWizard extends ContentWizardBase {
       $step++;
     }
     $form_state->set('step', $step);
+    $form['#completed_steps'] = array_slice($steps, 0, $step);
 
     $source = $this->getSubmittedSource($form_state) ?? reset($source_options);
     $article = $this->getSubmittedArticle($form_state);

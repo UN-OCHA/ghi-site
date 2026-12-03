@@ -2,3 +2,8 @@ services:
   plugin.manager.configuration_container_item_manager:
     class: Drupal\ghi_form_elements\ConfigurationContainerItemManager
     parent: default_plugin_manager
+  ghi_form_elements.autocomplete_metadata_matcher:
+    class: Drupal\ghi_form_elements\AutocompleteMetadataMatcher
+    decorates: entity.autocomplete_matcher
+    decoration_priority: -100
+    arguments: ['@ghi_form_elements.autocomplete_metadata_matcher.inner', '@entity_type.manager']

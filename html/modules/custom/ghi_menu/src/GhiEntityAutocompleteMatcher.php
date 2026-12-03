@@ -86,6 +86,11 @@ class GhiEntityAutocompleteMatcher implements EntityAutocompleteMatcherInterface
     if (!isset($string)) {
       return $matches;
     }
+    // Enhance default title searches without changing configured Views or
+    // custom selection handlers, or the handler used to validate references.
+    if (in_array($selection_handler, ['default', 'default:node'], TRUE)) {
+      $selection_handler = 'ghi_node_title:node';
+    }
     // Get the matches with different limits based on type of referenced entity.
     /** @var \Drupal\node\Plugin\EntityReferenceSelection\NodeSelection $handler */
     $handler = $this->selectionManager->getInstance($selection_settings + [

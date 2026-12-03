@@ -93,6 +93,7 @@ class SectionWizard extends NodeWizardBase {
       $step++;
     }
     $form_state->set('step', $step);
+    $form['#completed_steps'] = array_slice($steps, 0, $step);
 
     // Select the base object.
     $form['base_object'] = [
@@ -145,7 +146,6 @@ class SectionWizard extends NodeWizardBase {
     $form['tags']['#required'] = TRUE;
     $form['tags']['#disabled'] = $step > array_flip($steps)['tags'];
     $form['tags']['#access'] = $step >= array_flip($steps)['tags'];
-    $form['tags']['#attached']['library'][] = 'ghi_form_elements/active_tags';
     $form['tags']['#element_validate'] = [[$this, 'validateTags']];
 
     // Add the team selector.
