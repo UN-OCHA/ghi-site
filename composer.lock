@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "eaacc650942572cef32df3246dbdab21",
+    "content-hash": "d4200d5efe3e8487120584d8589088b8",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -8093,6 +8093,74 @@
             "published-time": "2024-10-21T00:35:23+00:00"
         },
         {
+            "name": "drupal/tagify",
+            "version": "2.0.6",
+            "source": {
+                "type": "git",
+                "url": "https://git.drupalcode.org/project/tagify.git",
+                "reference": "2.0.6"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://ftp.drupal.org/files/projects/tagify-2.0.6.zip",
+                "reference": "2.0.6",
+                "shasum": "1afb01750229369357f2de736e3713dbb21ca0e4"
+            },
+            "require": {
+                "drupal/core": "^10.3 || ^11 || ^12"
+            },
+            "require-dev": {
+                "drupal/ai": "1.6.x-dev",
+                "drupal/better_exposed_filters": "^7.1",
+                "drupal/facets": "^2.0",
+                "drupal/iconify_icons": "*",
+                "drupal/search_api": "^1.31",
+                "drupal/token": "^1.15",
+                "drupal/ui_icons": "*",
+                "drupal/ui_icons_field": "*",
+                "drupal/webform": "^6.3",
+                "drush/drush": "^13 || ^14"
+            },
+            "type": "drupal-module",
+            "extra": {
+                "drupal": {
+                    "version": "2.0.6",
+                    "datestamp": "1795628376",
+                    "security-coverage": {
+                        "status": "covered",
+                        "message": "Covered by Drupal's security advisory policy"
+                    }
+                },
+                "drupal-scaffold": {
+                    "file-mapping": {
+                        "[project-root]/.editorconfig": false,
+                        "[project-root]/.gitattributes": false
+                    }
+                }
+            },
+            "notification-url": "https://packages.drupal.org/8/downloads",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "David Galeano",
+                    "homepage": "https://www.drupal.org/u/gxleano"
+                }
+            ],
+            "description": "Integration with the Tagify JavaScript library.",
+            "homepage": "https://drupal.org/project/tagify",
+            "keywords": [
+                "Actively maintained",
+                "Administration tools"
+            ],
+            "support": {
+                "source": "https://git.drupalcode.org/project/tagify",
+                "issues": "https://www.drupal.org/project/issues/tagify"
+            },
+            "published-time": "2026-11-25T17:39:15+00:00"
+        },
+        {
             "name": "drupal/taxonomy_entity_index",
             "version": "1.20.0",
             "source": {
@@ -11562,6 +11630,19 @@
             "require": {
                 "npm-asset/dom7": ">=4.0.4,<5.0.0",
                 "npm-asset/ssr-window": ">=4.0.2,<5.0.0"
+            },
+            "type": "npm-asset",
+            "license": [
+                "MIT"
+            ]
+        },
+        {
+            "name": "npm-asset/yaireo--tagify",
+            "version": "4.37.1",
+            "dist": {
+                "type": "tar",
+                "url": "https://registry.npmjs.org/@yaireo/tagify/-/tagify-4.37.1.tgz",
+                "shasum": "0312bab753d7d05f225bdaafdff7153e0fa3f159"
             },
             "type": "npm-asset",
             "license": [

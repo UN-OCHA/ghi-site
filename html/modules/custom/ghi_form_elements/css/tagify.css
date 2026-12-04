@@ -1,0 +1,310 @@
+.ghi-tagify {
+  --tags-border-color: var(--gin-border-color-form-element, #8e929c);
+  --tags-hover-border-color: var(--gin-color-primary, #315cba);
+  --tags-focus-border-color: var(--gin-color-primary, #315cba);
+  --tag-bg: var(--gin-bg-layer2, #f1f3f5);
+  --tag-hover: var(--gin-bg-layer3, #e5e9ef);
+  --tag-text-color: var(--gin-color-text, #222330);
+  --tag-border-radius: 0.375rem;
+
+  /* Width-collapse removal makes wrapping labels briefly grow vertically. */
+  --tag-hide-transition: 0s;
+  --readonly-striped: 0;
+  --input-color: var(--gin-color-text, #222330);
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  inline-size: min(100%, 48rem);
+  min-inline-size: 0;
+  padding: 0.375rem;
+  border-radius: var(--gin-border-m, 0.5rem);
+  background: var(--gin-bg-input, #fff);
+  color: var(--gin-color-text, #222330);
+}
+
+.ghi-tagify .tagify__input {
+  min-inline-size: min(12rem, 100%);
+  margin: 0.25rem;
+  padding: 0.375rem 2rem 0.375rem 0.375rem;
+  white-space: normal;
+}
+
+/* Reserve spinner space before loading so text and chips do not jump. */
+.ghi-tagify.tagify--loading .tagify__input::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0.375rem;
+  margin: 0;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.ghi-tagify .tagify__input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.ghi-tagify:not(.ghi-tagify--locked):focus-within {
+  border-color: var(--gin-color-primary, #315cba);
+  box-shadow: 0 0 0 2px var(--gin-color-focus, #315cba33);
+}
+
+.ghi-tagify .ghi-tagify__tag {
+  max-inline-size: 100%;
+  margin: 0;
+  white-space: normal;
+  transition: none;
+}
+
+.ghi-tagify .tagify__tag__removeBtn {
+  flex: 0 0 1.5rem;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  font-size: 1.25rem;
+  transition: none;
+}
+
+.ghi-tagify .tagify__tag__removeBtn::after,
+.ghi-tagify .ghi-tagify__content > * {
+  transition: none;
+}
+
+/* Keep chip focus inside its rounded shape instead of Gin's square halo. */
+.ghi-tagify .ghi-tagify__tag:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.ghi-tagify .ghi-tagify__tag:focus > .ghi-tagify__content::before,
+.ghi-tagify .ghi-tagify__tag:hover:not([readonly]) > .ghi-tagify__content::before {
+  inset: 0;
+  border-radius: var(--tag-border-radius);
+  background: var(--gin-bg-layer2, #f1f3f5);
+  box-shadow: none;
+}
+
+.ghi-tagify .ghi-tagify__tag:focus-visible > .ghi-tagify__content::before,
+.ghi-tagify .ghi-tagify__tag:hover:not([readonly]) > .ghi-tagify__content::before {
+  background: color-mix(in srgb, var(--gin-bg-layer2, #f1f3f5) 92%, var(--gin-color-text, #222330));
+  box-shadow: inset 0 0 0 2px var(--gin-color-text-light, #535969);
+}
+
+.ghi-tagify .ghi-tagify__content {
+  display: block;
+  min-inline-size: 0;
+  padding: 0.5rem 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: none;
+}
+
+/* Keep chip focus and hover changes immediate in both directions. */
+.ghi-tagify .ghi-tagify__content::before {
+  transition: none;
+  animation: none;
+}
+
+/* Tagify's important inset shadow leaves taller chips unfilled in the middle. */
+.ghi-tagify .tagify__tag__removeBtn:hover + .ghi-tagify__content::before {
+  background: var(--tag-remove-bg, #d394944d);
+  box-shadow: inset 0 0 0 2px var(--gin-color-text-light, #535969) !important;
+  transition: none;
+}
+
+.ghi-tagify__title {
+  display: block;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ghi-tagify__metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: baseline;
+  margin-block-start: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--gin-color-text-light, #535969);
+}
+
+.ghi-tagify__metadata-group {
+  max-inline-size: 100%;
+}
+
+.ghi-tagify__metadata-label {
+  margin-inline-end: 0.25rem;
+  font-weight: 600;
+}
+
+.ghi-tagify__badge {
+  display: inline-block;
+  margin-inline-end: 0.25rem;
+  padding-inline: 0.5rem;
+  white-space: nowrap;
+}
+
+/* Locked tag values and suggestion metadata use the same pill treatment. */
+.ghi-tagify__badge,
+.ghi-tagify--locked:not(.ghi-tagify--single) .ghi-tagify__tag:not(:has(.ghi-tagify__metadata)) {
+  --tag-text-color: var(--gin-color-text-light, #535969);
+
+  border: 1px solid var(--gin-border-color, #d6dae2);
+  border-radius: 1rem;
+  background: var(--gin-bg-layer, #fff);
+  color: var(--gin-color-text-light, #535969);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.ghi-tagify--locked:not(.ghi-tagify--single) .ghi-tagify__tag:not(:has(.ghi-tagify__metadata)) > .ghi-tagify__content {
+  padding: 0 0.5rem;
+}
+
+.ghi-tagify--locked:not(.ghi-tagify--single) .ghi-tagify__tag:not(:has(.ghi-tagify__metadata)) > .ghi-tagify__content::before {
+  display: none;
+}
+
+.ghi-tagify--locked:not(.ghi-tagify--single) .ghi-tagify__tag:not(:has(.ghi-tagify__metadata)) .ghi-tagify__title {
+  font-size: inherit;
+  font-weight: 400;
+  line-height: inherit;
+}
+
+.ghi-tagify--single .ghi-tagify__tag {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  margin-inline-end: 0;
+}
+
+.ghi-tagify--single.tagify--notAllowed .tagify__input,
+.ghi-tagify--single.tagify--hasMaxTags .tagify__input {
+  min-inline-size: 0;
+}
+
+.ghi-tagify--locked {
+  background: var(--gin-bg-layer2, #f1f3f5);
+}
+
+.ghi-tagify--locked .tagify__tag__removeBtn,
+.ghi-tagify--locked .tagify__input,
+.ghi-tagify tag[readonly] .tagify__tag__removeBtn {
+  display: none;
+}
+
+.ghi-tagify--locked .ghi-tagify__tag {
+  pointer-events: none;
+}
+
+.ghi-tagify-dropdown {
+  z-index: 10010;
+  max-inline-size: calc(100vw - 2rem);
+  color: var(--gin-color-text, #222330);
+}
+
+.ghi-tagify-dropdown .tagify__dropdown__wrapper {
+  max-block-size: min(28rem, 55vh);
+  border: 1px solid var(--gin-border-color, #d6dae2);
+  border-radius: 0.5rem;
+  background: var(--gin-bg-layer, #fff);
+  box-shadow: 0 0.5rem 1.5rem #0002;
+}
+
+.ghi-tagify-dropdown .ghi-tagify__suggestion {
+  max-block-size: none;
+  padding: 0.875rem 1rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ghi-tagify-dropdown .tagify__dropdown__item--active {
+  background: var(--gin-bg-item-hover, #eaf0fc);
+  color: var(--gin-color-text, #222330);
+}
+
+.ghi-tagify--single::after {
+  display: none;
+}
+
+[data-ghi-tagify][hidden],
+input.ghi-tagify__transport[hidden] {
+  display: none;
+}
+
+.ghi-tagify .ghi-tagify__content > .ghi-tagify__title {
+  display: block;
+  white-space: normal;
+  overflow: visible;
+}
+
+.ghi-tagify .ghi-tagify__content > .ghi-tagify__metadata {
+  display: flex;
+  white-space: normal;
+  overflow: visible;
+}
+
+.ghi-tagify.ghi-tagify--locked {
+  opacity: 1;
+  filter: none;
+}
+
+.ghi-tagify.error {
+  border-color: var(--gin-color-danger, #a51b00);
+}
+
+.views-exposed-form .form-item:has(.ghi-tagify),
+.views-exposed-form:has(.ghi-tagify) .form-type--textfield {
+  flex: 1 1 12rem;
+  min-inline-size: min(12rem, 100%);
+  max-inline-size: 100%;
+}
+
+/* Filters share the native admin control height; chips can grow onto new rows. */
+.views-exposed-form .ghi-tagify {
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: 0.25rem;
+}
+
+.views-exposed-form .ghi-tagify .tagify__input {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0.25rem 2rem 0.25rem 0.5rem;
+  line-height: 1.375;
+}
+
+.views-exposed-form .ghi-tagify .ghi-tagify__tag {
+  padding-block: 0;
+}
+
+.views-exposed-form .ghi-tagify .ghi-tagify__content {
+  padding: 0.125rem 0.375rem;
+}
+
+.views-exposed-form .ghi-tagify .ghi-tagify__title {
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.views-exposed-form:has(.ghi-tagify) .form-type--textfield > input {
+  inline-size: 100%;
+}
+
+.views-exposed-form .ghi-tagify:not(.ghi-tagify--single, .tagify--empty) .tagify__input {
+  flex: 1 1 1.5rem;
+  min-inline-size: 1.5rem;
+}
+
+.views-exposed-form .ghi-tagify:not(.tagify--empty, .tagify--focus) .tagify__input::before {
+  content: none;
+}
+
+@media (width >= 75rem) {
+  .views-exposed-form.views-exposed-form:has(.ghi-tagify) .views-exposed-form__item--actions {
+    align-self: flex-start;
+    margin-block-start: calc(var(--line-height-form-label) + var(--gin-spacing-s, 1rem) + var(--gin-spacing-xs, 0.5rem));
+  }
+}

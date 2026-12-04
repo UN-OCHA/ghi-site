@@ -58,6 +58,7 @@ class HomepageWizard extends NodeWizardBase {
       $step++;
     }
     $form_state->set('step', $step);
+    $form['#completed_steps'] = array_slice($steps, 0, $step);
 
     // Add the year.
     $form['year'] = [

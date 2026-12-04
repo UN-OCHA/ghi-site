@@ -88,9 +88,22 @@ class HpcContentModuleTest extends RemoteSourceBaseHpcContentModule implements R
     $json->articleSearch->items = array_filter($json->articleSearch->items, function ($item) use ($title) {
       return stripos($item->title, $title) !== FALSE;
     });
-    return array_map(function ($item) {
+    $articles = array_map(function ($item) {
       return $this->getArticle($item->id);
     }, $json->articleSearch->items);
+    $long_article = $this->getArticle(9001);
+    if (stripos($long_article->getTitle(), $title) !== FALSE) {
+      $articles[] = $long_article;
+    }
+    return $articles;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function searchDocumentsByTitle($title) {
+    $document = $this->getDocument(9002);
+    return stripos($document->getTitle(), $title) !== FALSE ? [$document] : [];
   }
 
   /**

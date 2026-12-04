@@ -14,7 +14,7 @@ dependencies:
     - field.field.node.section.section_menu
     - node.type.section
   module:
-    - active_tags
+    - tagify
     - entity_access_password
     - ghi_hero_image
     - path
@@ -70,28 +70,18 @@ content:
       placeholder: ''
     third_party_settings: {  }
   field_tags:
-    type: entity_reference_autocomplete_active_tags
+    type: tagify_entity_reference_autocomplete_widget
     weight: 3
     region: content
     settings:
-      autocomplete_route_name: active_tags.entity_autocomplete
       match_operator: CONTAINS
-      style: rectangle
-      size: 60
-      selection_handler: default
-      match_limit: 0
-      min_length: 1
-      delimiter: ''
-      placeholder: 'Section tags'
-      show_avatar: 1
+      match_limit: 100
+      suggestions_dropdown: 1
+      placeholder: ''
       show_entity_id: 0
-      convert_uppercase: 0
-      string_override: 0
+      parent_selection: 1
       show_info_label: 0
       info_label: ''
-      not_exist_message: "No matches found, Press Enter to add <strong>'@term'</strong>."
-      not_found_message: "No matching suggestions found for <strong>'@term'</strong>."
-      limit_tag_message: 'Allowed number of values limited to <strong>@cardinality</strong>.'
     third_party_settings: {  }
   field_team:
     type: options_select
