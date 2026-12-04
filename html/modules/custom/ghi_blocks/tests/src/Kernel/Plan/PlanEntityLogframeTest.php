@@ -3,8 +3,11 @@
 namespace Drupal\Tests\ghi_blocks\Kernel\Plan;
 
 use Drupal\Component\Utility\Unicode;
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Plugin\Context\EntityContext;
 use Drupal\Core\Security\TrustedCallbackInterface;
+use Drupal\Core\Url;
 use Drupal\ghi_blocks\Interfaces\ConfigValidationInterface;
 use Drupal\ghi_blocks\Interfaces\ConfigurableTableBlockInterface;
 use Drupal\ghi_blocks\Interfaces\CustomLinkBlockInterface;
@@ -177,6 +180,30 @@ class PlanEntityLogframeTest extends PlanBlockKernelTestBase {
     $tables_container = $plugin->buildTablesContainer($entity->reveal(), []);
     $this->assertIsArray($tables_container);
     $this->assertEmpty($tables_container);
+  }
+
+  /**
+   * Tests expandable logframe rows load from their owning template.
+   */
+  public function testLazyItemUsesLayoutOwner(): void {
+    $plugin = $this->getBlockPlugin();
+    $plugin->setConfiguration(['uuid' => 'template-logframe'] + $plugin->getConfiguration());
+    $uri = '/admin/structure/page-templates/71';
+    $template = $this->createMock(ContentEntityInterface::class);
+    $template->method('toUrl')->willReturn(Url::fromUri('base:' . ltrim($uri, '/')));
+    $context = $this->createMock(EntityContext::class);
+    $context->method('getContextValue')->willReturn($template);
+    $plugin->setContext('layout_builder.entity', $context);
+    $entity = $this->createMock(PlanEntityInterface::class);
+    $entity->method('id')->willReturn(123);
+
+    $attributes = $this->callPrivateMethod($plugin, 'buildItemWrapperAttributes', [$entity, 'pending']);
+    parse_str(parse_url($attributes['data-logframe-item-url'], PHP_URL_QUERY), $query);
+    $this->assertSame($uri, $query['current_uri']);
+    $this->assertSame(123, $attributes['data-logframe-entity']);
+
+    $attributes = $this->callPrivateMethod($plugin, 'buildItemWrapperAttributes', [$entity, 'content']);
+    $this->assertArrayNotHasKey('data-logframe-item-url', $attributes);
   }
 
   /**

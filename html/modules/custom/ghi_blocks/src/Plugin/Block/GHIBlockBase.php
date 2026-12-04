@@ -395,6 +395,23 @@ abstract class GHIBlockBase extends HPCBlockBase implements TrustedCallbackInter
   }
 
   /**
+   * Get the URI of the saved layout that owns this block.
+   *
+   * Templates have different component UUIDs from their source node, so lazy
+   * callbacks must use the layout owner while retaining the node data context.
+   *
+   * @return string
+   *   The layout owner's URI, falling back to the current page URI.
+   */
+  protected function getLayoutPageUri(): string {
+    $layout_entity = ($this->getContexts()['layout_builder.entity'] ?? NULL)?->getContextValue();
+    if (!$layout_entity instanceof ContentEntityInterface) {
+      $layout_entity = $this->getPageNode();
+    }
+    return $layout_entity?->toUrl()?->toString() ?? $this->getCurrentUri();
+  }
+
+  /**
    * Whether the block can show its title before lazy content is built.
    *
    * This must only be enabled for blocks whose isEmpty() result is known to
@@ -490,7 +507,7 @@ abstract class GHIBlockBase extends HPCBlockBase implements TrustedCallbackInter
           [
             $this->getPluginId(),
             $this->getUuid(),
-            $this->getPageNode()?->toUrl()?->toString() ?? $this->getCurrentUri(),
+            $this->getLayoutPageUri(),
           ],
         ],
         '#create_placeholder' => TRUE,

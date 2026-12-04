@@ -2,8 +2,12 @@
 
 namespace Drupal\Tests\ghi_blocks\Kernel\Plan;
 
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Plugin\Context\EntityContext;
+use Drupal\Core\Url;
 use Drupal\ghi_blocks\Interfaces\OverrideDefaultTitleBlockInterface;
 use Drupal\ghi_blocks\Plugin\Block\Plan\PlanCaseloadTrendsTable;
 use Drupal\ghi_plans\Entity\Plan;
@@ -378,6 +382,32 @@ class PlanCaseloadTrendsTableTest extends PlanBlockKernelTestBase {
     $this->assertContains('config:ghi_blocks.block_settings', $build['#lazy_builder_preview']['#cache']['tags']);
     $this->assertContains('plan_id:' . self::PLAN_ID, $build['#cache']['tags']);
     $this->assertContains('config:ghi_blocks.block_settings', $build['#cache']['tags']);
+  }
+
+  /**
+   * Tests both lazy builders resolve the table from its owning template.
+   */
+  public function testLazyTableUsesLayoutOwner(): void {
+    $plugin = $this->getBlockPlugin();
+    $this->injectMetricResolver($plugin);
+    $uri = '/admin/structure/page-templates/71';
+    $template = $this->createMock(ContentEntityInterface::class);
+    $template->method('toUrl')->willReturn(Url::fromUri('base:' . ltrim($uri, '/')));
+    $context = $this->createMock(EntityContext::class);
+    $context->method('getContextValue')->willReturn($template);
+    $context->method('getCacheContexts')->willReturn([]);
+    $context->method('getCacheTags')->willReturn([]);
+    $context->method('getCacheMaxAge')->willReturn(Cache::PERMANENT);
+    $plugin->setContext('layout_builder.entity', $context);
+
+    $table = $plugin->buildContent();
+    $this->assertSame($uri, $table['#lazy_builder'][1][2]);
+    $this->assertSame($uri, $table['#cache']['keys'][0]);
+    $this->assertCount(1, $table['#lazy_builder_preview']['#rows']);
+
+    $this->config('ghi_blocks.block_settings')->set('lazy_load', TRUE)->save();
+    $build = $plugin->build();
+    $this->assertSame($uri, $build['content']['#lazy_builder'][1][2]);
   }
 
   /**
