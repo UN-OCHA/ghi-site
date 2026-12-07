@@ -72,8 +72,9 @@ class Homepages extends GHIBlockBase implements OverrideDefaultTitleBlockInterfa
         '#markup' => Markup::create('<h2 class="cd-block-title">' . parent::label() . '</h2>'),
       ],
     ];
-    // Add a year switcher if available.
-    if ($year_switcher = $this->buildHomepageYearSwitcher()) {
+    // Keep the selector aligned with the displayed container, including the
+    // configured default year and the fallback if that year is unavailable.
+    if ($year_switcher = $this->buildHomepageYearSwitcher($homepage->getYear())) {
       $build['title_wrapper']['title'][] = $year_switcher;
     }
     $build[] = $this->entityTypeManager->getViewBuilder('node')->view($homepage, 'embed');
@@ -83,7 +84,7 @@ class Homepages extends GHIBlockBase implements OverrideDefaultTitleBlockInterfa
   /**
    * Get the current homepage container.
    *
-   * @return \Drupal\node\NodeInterface|null
+   * @return \Drupal\ghi_homepage\Entity\Homepage|null
    *   The homepage container node.
    */
   private function getHomepage() {
