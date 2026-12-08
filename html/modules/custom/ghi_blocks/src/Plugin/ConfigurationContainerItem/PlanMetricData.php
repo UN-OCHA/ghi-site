@@ -9,6 +9,7 @@ use Drupal\Core\Form\OptGroup;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\ghi_blocks\Traits\ConfigurationItemValuePreviewTrait;
+use Drupal\ghi_blocks\Traits\PlanFootnoteTrait;
 use Drupal\ghi_form_elements\Attribute\ConfigurationContainerItem;
 use Drupal\ghi_form_elements\ConfigurationContainerItemPluginBase;
 use Drupal\ghi_form_elements\Helpers\FormElementHelper;
@@ -67,6 +68,7 @@ class PlanMetricData extends ConfigurationContainerItemPluginBase {
   ];
 
   use ConfigurationItemValuePreviewTrait;
+  use PlanFootnoteTrait;
   use RenderArrayTrait;
 
   /**
@@ -263,25 +265,75 @@ class PlanMetricData extends ConfigurationContainerItemPluginBase {
     $plan = $this->getPlan();
     $value = $this->getValueForConfiguration($configuration);
     if ($configuration['formatting'] === DataPointHelper::FORMATTING_RAW) {
-      return $this->applyCacheTags(['#plain_text' => $value !== NULL ? (string) $value : '']);
+      $build = ['#plain_text' => $value !== NULL ? (string) $value : ''];
     }
-    $theme = $this->getThemeForConfiguration($configuration);
-    if ($theme === 'hpc_percent' && $value !== NULL) {
-      $value *= 100;
+    else {
+      $theme = $this->getThemeForConfiguration($configuration);
+      if ($theme === 'hpc_percent' && $value !== NULL) {
+        $value *= 100;
+      }
+      $options = [
+        'decimal_format' => $plan?->getDecimalFormat(),
+      ];
+      if ($configuration['formatting'] === DataPointHelper::FORMATTING_AMOUNT) {
+        $options['scale'] = 'full';
+      }
+      elseif ($configuration['formatting'] === DataPointHelper::FORMATTING_AMOUNT_ROUNDED || ($configuration['formatting'] === DataPointHelper::FORMATTING_AUTO && $theme === 'hpc_amount')) {
+        $options['decimals'] = 1;
+      }
+      elseif ($configuration['formatting'] === DataPointHelper::FORMATTING_CURRENCY) {
+        $options['decimals'] = 2;
+      }
+      $build = $this->buildRenderArray($theme, $value, $options);
     }
-    $options = [
-      'decimal_format' => $plan?->getDecimalFormat(),
-    ];
-    if ($configuration['formatting'] === DataPointHelper::FORMATTING_AMOUNT) {
-      $options['scale'] = 'full';
+
+    if ($value !== NULL && ($tooltips = $this->getFootnoteTooltips($configuration))) {
+      // Theme hooks and #plain_text do not render arbitrary children, so keep
+      // the value and its footnotes in a shared container.
+      $build = [
+        '#type' => 'container',
+        'content' => $build,
+        'tooltips' => [
+          '#theme' => 'hpc_tooltip_wrapper',
+          '#tooltips' => $tooltips,
+        ],
+      ];
     }
-    elseif ($configuration['formatting'] === DataPointHelper::FORMATTING_AMOUNT_ROUNDED || ($configuration['formatting'] === DataPointHelper::FORMATTING_AUTO && $theme === 'hpc_amount')) {
-      $options['decimals'] = 1;
+    return $this->applyCacheTags($build);
+  }
+
+  /**
+   * Builds distinct plan footnotes for the metrics used by a figure.
+   */
+  private function getFootnoteTooltips(array $configuration): array {
+    $plan = $this->getPlan();
+    $footnotes = $plan ? $this->getFootnotesForPlanBaseobject($plan) : NULL;
+    if (!$footnotes) {
+      return [];
     }
-    elseif ($configuration['formatting'] === DataPointHelper::FORMATTING_CURRENCY) {
-      $options['decimals'] = 2;
+
+    $metrics = [$configuration['metric']];
+    if ($configuration['processing'] === DataPointHelper::PROCESSING_CALCULATED) {
+      $metrics[] = $configuration['metric_2'];
     }
-    return $this->applyCacheTags($this->buildRenderArray($theme, $value, $options));
+    $properties = [];
+    foreach ($metrics as $metric) {
+      // Derived financial metrics depend on both requirements and funding.
+      $metric_properties = in_array($metric, ['coverage', 'funding_gap'], TRUE) ? ['requirements', 'funding'] : [$metric];
+      $properties = array_merge($properties, $metric_properties);
+    }
+
+    $tooltips = [];
+    $texts = [];
+    foreach (array_unique($properties) as $property) {
+      $text = $this->getFootnoteForProperty($footnotes, $property);
+      if ($text === NULL || in_array($text, $texts, TRUE)) {
+        continue;
+      }
+      $texts[] = $text;
+      $tooltips[] = $this->buildFootnoteTooltip($footnotes, $property);
+    }
+    return $tooltips;
   }
 
   /**

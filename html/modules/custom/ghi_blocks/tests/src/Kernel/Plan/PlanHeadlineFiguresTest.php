@@ -2,7 +2,10 @@
 
 namespace Drupal\Tests\ghi_blocks\Kernel\Plan;
 
+use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\Form\FormState;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\ghi_blocks\Interfaces\ConfigurableTableBlockInterface;
 use Drupal\ghi_blocks\Interfaces\ConfigValidationInterface;
 use Drupal\ghi_blocks\Interfaces\MultiStepFormBlockInterface;
@@ -104,6 +107,160 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
     $this->assertEquals(125000, $item[0]['#amount']);
     $this->assertEquals('gho', $item['#wrapper_attributes']['data-plan-data-source']);
     $this->assertContains('plan_id:' . $plugin->getContextValue('plan')->getSourceId(), $item[0]['#cache']['tags']);
+  }
+
+  /**
+   * Tests footnotes render with formatted and raw metrics from either source.
+   */
+  public function testPlanMetricFootnotes(): void {
+    $this->installPlanFootnotesField();
+    $this->container->get('theme_installer')->install(['stark']);
+    $this->config('system.theme')->set('default', 'stark')->save();
+    $plugin = $this->getBlockPlugin();
+    $plan = $plugin->getContextValue('plan');
+    $plan->set('field_footnotes', [
+      ['property' => 'in_need', 'footnote' => 'PiN <note> & context'],
+      ['property' => 'target', 'footnote' => 'Target footnote'],
+      ['property' => 'estimated_reach', 'footnote' => 'Expected reach footnote'],
+      ['property' => 'requirements', 'footnote' => 'Requirements footnote'],
+      ['property' => 'funding', 'footnote' => 'Funding footnote'],
+    ]);
+    $metrics = [
+      'in_need' => 'PiN <note> & context',
+      'target' => 'Target footnote',
+      'expected_reach' => 'Expected reach footnote',
+      'requirements' => 'Requirements footnote',
+      'funding' => 'Funding footnote',
+    ];
+    $values = array_fill_keys(array_keys($metrics), 125000);
+    $values['prioritized_target'] = 25000;
+    // Zero is a supplied value and must retain its footnote.
+    $values['expected_reach'] = 0;
+    foreach ([Plan::DATA_SOURCE_PLAN, Plan::DATA_SOURCE_GHO] as $source) {
+      $this->setPlanMetricValues($values, $source);
+      foreach ($metrics as $metric => $text) {
+        foreach (['auto', 'raw'] as $formatting) {
+          $item = $plugin->getItemTypePluginForColumn([
+            'item_type' => 'plan_metric_data',
+            'config' => ['metric' => $metric, 'formatting' => $formatting],
+          ]);
+          $build = $item->getRenderArray();
+          $this->assertSame($source, $item->getDataAttributes()['data-plan-data-source']);
+          $this->assertSame($text, $build['tooltips']['#tooltips'][0]['#tooltip']['#plain_text']);
+          $this->assertCount(1, $build['tooltips']['#tooltips']);
+          $this->assertContains('base_object:' . $plan->id(), $build['#cache']['tags']);
+          $this->assertContains('plan_id:' . $plan->getSourceId(), $build['#cache']['tags']);
+          if ($formatting === 'raw') {
+            $this->assertSame((string) $values[$metric], $build['content']['#plain_text']);
+          }
+          else {
+            $this->assertSame($values[$metric], $build['content'][in_array($metric, ['requirements', 'funding']) ? '#value' : '#amount']);
+          }
+          $markup = (string) $this->container->get('renderer')->renderInIsolation($build);
+          $this->assertStringContainsString('data-tippy-content=', $markup);
+          $this->assertStringContainsString('tooltip-wrapper', $markup);
+          $this->assertStringNotContainsString('<note>', $markup);
+          $this->assertStringContainsString($metric === 'in_need' ? 'PiN' : $text, $markup);
+        }
+      }
+
+      // Do not borrow a standard target footnote for a prioritized metric.
+      foreach (['prioritized_target', 'latest_reach'] as $metric) {
+        $item = $plugin->getItemTypePluginForColumn([
+          'item_type' => 'plan_metric_data',
+          'config' => ['metric' => $metric],
+        ]);
+        $this->assertArrayNotHasKey('tooltips', $item->getRenderArray());
+      }
+    }
+
+    $plan->set('field_footnotes', []);
+    $item = $plugin->getItemTypePluginForColumn([
+      'item_type' => 'plan_metric_data',
+      'config' => ['metric' => 'in_need'],
+    ]);
+    $this->assertArrayNotHasKey('tooltips', $item->getRenderArray());
+  }
+
+  /**
+   * Tests calculated figures retain relevant notes without duplicating text.
+   */
+  public function testCalculatedPlanMetricFootnotes(): void {
+    $this->installPlanFootnotesField();
+    $this->setPlanMetricValues(['in_need' => 100, 'target' => 80, 'requirements' => 1000, 'funding' => 400]);
+    $plugin = $this->getBlockPlugin();
+    $plan = $plugin->getContextValue('plan');
+    $plan->set('field_footnotes', [
+      ['property' => 'in_need', 'footnote' => 'PiN footnote'],
+      ['property' => 'target', 'footnote' => 'Target footnote'],
+      ['property' => 'requirements', 'footnote' => 'Financial footnote'],
+      ['property' => 'funding', 'footnote' => 'Financial footnote'],
+    ]);
+    $configuration = [
+      'metric' => 'target',
+      'processing' => 'calculated',
+      'metric_2' => 'in_need',
+      'calculation' => 'percentage',
+    ];
+    $item = $plugin->getItemTypePluginForColumn([
+      'item_type' => 'plan_metric_data',
+      'config' => $configuration,
+    ]);
+    $build = $item->getRenderArray();
+    $this->assertSame(80.0, $build['content']['#percent']);
+    $this->assertSame(['Target footnote', 'PiN footnote'], array_column(array_column($build['tooltips']['#tooltips'], '#tooltip'), '#plain_text'));
+
+    $plugin = $this->createBlockPlugin('plan_headline_figures', [
+      'key_figures' => [
+        'items' => [
+          ['id' => 0, 'item_type' => 'item_group', 'config' => ['label' => 'Population']],
+          ['id' => 1, 'item_type' => 'plan_metric_data', 'config' => $configuration, 'pid' => 0],
+        ],
+      ],
+    ], $plugin->getContexts());
+    $block_build = $plugin->buildContent();
+    $figure = $block_build[0]['#tabs'][0]['items']['#items'][0];
+    $this->assertTrue($figure[0]['content']['#compact_precision']);
+    $this->assertCount(2, $figure[0]['tooltips']['#tooltips']);
+    $this->assertContains('base_object:' . $plan->id(), $block_build['#cache']['tags']);
+    $this->assertContains('plan_id:' . $plan->getSourceId(), $block_build['#cache']['tags']);
+
+    $item = $plugin->getItemTypePluginForColumn([
+      'item_type' => 'plan_metric_data',
+      'config' => ['metric_2' => 'target'] + $configuration,
+    ]);
+    $this->assertCount(1, $item->getRenderArray()['tooltips']['#tooltips']);
+
+    foreach (['coverage', 'funding_gap'] as $metric) {
+      $item = $plugin->getItemTypePluginForColumn([
+        'item_type' => 'plan_metric_data',
+        'config' => ['metric' => $metric],
+      ]);
+      $tooltips = $item->getRenderArray()['tooltips']['#tooltips'];
+      $this->assertCount(1, $tooltips);
+      $this->assertSame('Financial footnote', $tooltips[0]['#tooltip']['#plain_text']);
+    }
+
+    $plan->set('field_footnotes', [
+      ['property' => 'requirements', 'footnote' => 'Requirements footnote'],
+      ['property' => 'funding', 'footnote' => 'Funding footnote'],
+    ]);
+    foreach (['coverage', 'funding_gap'] as $metric) {
+      $item = $plugin->getItemTypePluginForColumn([
+        'item_type' => 'plan_metric_data',
+        'config' => ['metric' => $metric],
+      ]);
+      $tooltips = $item->getRenderArray()['tooltips']['#tooltips'];
+      $this->assertSame(['Requirements footnote', 'Funding footnote'], array_column(array_column($tooltips, '#tooltip'), '#plain_text'));
+    }
+
+    $plan->set('field_footnotes', [['property' => 'target', 'footnote' => 'Target footnote']]);
+    $this->setPlanMetricValues(['target' => 80]);
+    $item = $plugin->getItemTypePluginForColumn([
+      'item_type' => 'plan_metric_data',
+      'config' => $configuration,
+    ]);
+    $this->assertArrayNotHasKey('tooltips', $item->getRenderArray());
   }
 
   /**
@@ -457,15 +614,35 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
   /**
    * Installs a predictable plan metric resolver for the current test.
    */
-  private function setPlanMetricValues(array $values): void {
+  private function setPlanMetricValues(array $values, string $source = Plan::DATA_SOURCE_GHO): void {
     $resolver = $this->createMock(PlanMetricResolver::class);
-    $resolver->method('resolve')->willReturnCallback(function (array $plans) use ($values): array {
+    $resolver->method('resolve')->willReturnCallback(function (array $plans) use ($values, $source): array {
       $plan_id = array_key_first($plans);
-      return [$plan_id => new PlanMetricValues(Plan::DATA_SOURCE_GHO, $values, cacheTags: ['plan_id:' . $plan_id])];
+      return [$plan_id => new PlanMetricValues($source, $values, cacheTags: ['plan_id:' . $plan_id])];
     });
     $container = \Drupal::getContainer();
     $container->set('ghi_plans.plan_metric_resolver', $resolver);
     \Drupal::setContainer($container);
+  }
+
+  /**
+   * Replaces the base fixture's placeholder with the actual footnotes field.
+   */
+  private function installPlanFootnotesField(): void {
+    FieldStorageConfig::loadByName('base_object', 'field_footnotes')->delete();
+    $storage = FieldStorageConfig::create([
+      'entity_type' => 'base_object',
+      'field_name' => 'field_footnotes',
+      'type' => 'ghi_footnotes',
+      'cardinality' => FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED,
+    ]);
+    $storage->save();
+    FieldConfig::create([
+      'field_storage' => $storage,
+      'bundle' => 'plan',
+      'label' => 'Footnotes',
+      'settings' => ['available_properties' => ['in_need', 'target', 'estimated_reach', 'requirements', 'funding']],
+    ])->save();
   }
 
 }

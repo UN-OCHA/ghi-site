@@ -1,0 +1,10 @@
+field.field_settings.ghi_footnotes:
+  type: mapping
+  label: 'Footnotes field settings'
+  mapping:
+    available_properties:
+      type: sequence
+      label: 'Available properties'
+      sequence:
+        type: string
+        label: 'Property'
