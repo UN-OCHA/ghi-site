@@ -372,6 +372,7 @@ class PlanCaseloadTrendsTableTest extends PlanBlockKernelTestBase {
     $this->assertNotEmpty($build);
     $this->assertIsArray($build['#lazy_builder']);
     $this->assertIsArray($build['#lazy_builder_preview']);
+    $this->assertTrue($build['#lazy_builder_preview']['#distributed_columns']);
     $this->assertEquals($build['#lazy_builder_preview']['#theme'], 'table');
     $this->assertEquals($build['#lazy_builder_preview']['#progress_groups'], TRUE);
     $this->assertEquals($build['#lazy_builder_preview']['#sortable'], TRUE);
@@ -382,6 +383,11 @@ class PlanCaseloadTrendsTableTest extends PlanBlockKernelTestBase {
     $this->assertContains('config:ghi_blocks.block_settings', $build['#lazy_builder_preview']['#cache']['tags']);
     $this->assertContains('plan_id:' . self::PLAN_ID, $build['#cache']['tags']);
     $this->assertContains('config:ghi_blocks.block_settings', $build['#cache']['tags']);
+
+    // The lazy callback builds the complete table directly, without the outer
+    // block renderer that normally enables distributed columns.
+    $table = $plugin->buildTable();
+    $this->assertTrue($table['#distributed_columns']);
   }
 
   /**

@@ -222,6 +222,9 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
       '#soft_limit_show_disabled' => count($this->getRelatedPlans()) > $this->getBlockConfig()['soft_limit'],
       '#block_id' => $this->getBlockId(),
     ];
+    // The public lazy callback builds this table without doBuildContent().
+    // Configure it here so previews and replacement tables use the same layout.
+    $this->applyFrontendTableConfiguration($build);
     $table['cacheability']->applyTo($build);
     return $build;
   }
