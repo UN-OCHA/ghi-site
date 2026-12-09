@@ -4,6 +4,7 @@ namespace Drupal\ghi_blocks\Plugin\Block\GlobalPage;
 
 use Drupal\Component\Plugin\Exception\ContextException;
 use Drupal\Core\Block\Attribute\Block;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
@@ -39,6 +40,15 @@ class Homepages extends GHIBlockBase implements OverrideDefaultTitleBlockInterfa
     return new HPCBlockMetadata(
       defaultTitle: 'Operations',
     );
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getCacheTags() {
+    // Both the year options and the saved default can change independently of
+    // the currently displayed container. Include them in the content cache too.
+    return Cache::mergeTags(parent::getCacheTags(), ['node_list:homepage'], $this->getHomepageEntity()?->getCacheTags() ?? []);
   }
 
   /**
