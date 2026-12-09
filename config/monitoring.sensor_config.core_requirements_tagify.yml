@@ -1,0 +1,20 @@
+uuid: 0cc05e3f-5ef6-4dc6-9e70-d9c11fb9e044
+langcode: en
+status: true
+dependencies:
+  module:
+    - tagify
+id: core_requirements_tagify
+label: 'Module tagify'
+description: 'Requirements of the tagify module'
+category: Requirements
+plugin_id: core_requirements
+result_class: null
+value_label: null
+value_type: no_value
+caching_time: 3600
+settings:
+  module: tagify
+  exclude_keys: {  }
+thresholds:
+  type: none

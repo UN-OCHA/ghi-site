@@ -33,6 +33,7 @@ class SectionTeaser extends ConfigurationContainerItemPluginBase {
     // Add an autocomplete element.
     $element['value'] = [
       '#type' => 'entity_autocomplete',
+      '#maxlength' => NULL,
       '#title' => $this->t('Section'),
       '#description' => $this->t('Select the section. Start typing to see suggestions based on the section title'),
       '#target_type' => 'node',

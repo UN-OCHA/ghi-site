@@ -73,6 +73,7 @@ class ArticleWizard extends ContentWizardBase {
       $step++;
     }
     $form_state->set('step', $step);
+    $form['#completed_steps'] = array_slice($steps, 0, $step);
 
     $source = $this->getSubmittedSource($form_state) ?? reset($source_options);
     $article = $this->getSubmittedArticle($form_state);
@@ -109,6 +110,7 @@ class ArticleWizard extends ContentWizardBase {
       '#default_value' => $article ? trim($article->getTitle()) : NULL,
       '#required' => TRUE,
       '#size' => 128,
+      '#maxlength' => $this->entityFieldManager->getFieldDefinitions('node', ArticleManager::ARTICLE_BUNDLE)['title']->getSetting('max_length'),
       '#access' => $step >= array_flip($steps)['title'],
     ];
 

@@ -12,4 +12,4 @@ dependencies:
   - hpc_api:hpc_api
   - hpc_common:hpc_common
   - ghi_plans:ghi_plans
-  - active_tags:active_tags
+  - tagify:tagify

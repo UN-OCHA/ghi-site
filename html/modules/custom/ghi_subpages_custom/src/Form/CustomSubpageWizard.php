@@ -8,6 +8,7 @@ use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Session\AccountProxyInterface;
+use Drupal\ghi_form_elements\Form\WizardBase;
 use Drupal\ghi_form_elements\Traits\AjaxElementTrait;
 use Drupal\ghi_sections\Entity\Section;
 use Drupal\ghi_subpages_custom\CustomSubpageManager;
@@ -91,6 +92,7 @@ class CustomSubpageWizard extends FormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state, ?NodeInterface $node = NULL) {
+    $form['#after_build'][] = [WizardBase::class, 'hideCompletedStepDescriptions'];
     self::prepareAjaxForm($form, $form_state);
     $wrapper_id = self::getWrapperId($form);
     $form['#prefix'] = '<div id="' . $wrapper_id . '">';
@@ -155,6 +157,7 @@ class CustomSubpageWizard extends FormBase {
       $step++;
     }
     $form_state->set('step', $step);
+    $form['#completed_steps'] = array_slice($steps, 0, $step);
 
     // Select the section type.
     $form['type'] = [
@@ -172,6 +175,7 @@ class CustomSubpageWizard extends FormBase {
     // Select the base object.
     $form['section'] = [
       '#type' => 'entity_autocomplete',
+      '#maxlength' => NULL,
       '#target_type' => 'node',
       '#title' => $this->t('Section'),
       '#description' => $this->t('Select the section to which the custom subpage will be added.'),
@@ -191,6 +195,7 @@ class CustomSubpageWizard extends FormBase {
       '#type' => 'textfield',
       '#title' => $this->t('Title'),
       '#description' => $this->t('Set the title for this custom subpage'),
+      '#maxlength' => $fields['title']->getSetting('max_length'),
       '#default_value' => NULL,
       '#required' => TRUE,
       '#access' => $step >= array_flip($steps)['title'],

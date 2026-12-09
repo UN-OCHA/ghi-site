@@ -215,44 +215,34 @@ abstract class RemoteSourceBaseHpcContentModule extends RemoteSourceBase impleme
    * {@inheritdoc}
    */
   public function searchDocumentsByTitle($title) {
-    $query = '{
-      documentSearch(title:"' . $title . '") {
-        count
-        metaData {
-          id
-          title
-        }
-      }
-    }';
-    $response = $this->query($query);
-    if (!$response->has('documentSearch') || !$response->get('documentSearch')->metaData) {
-      return [];
-    }
-    return array_filter(array_map(function ($item) {
-      return $this->getDocument($item->id);
-    }, $response->get('documentSearch')->metaData));
+    return array_map(fn ($item) => new RemoteDocument($item, $this), $this->searchContentByTitle('document', $title));
   }
 
   /**
    * {@inheritdoc}
    */
   public function searchArticlesByTitle($title) {
-    $query = '{
-      articleSearch(title:"' . $title . '") {
-        count
-        metaData {
-          id
-          title
-        }
-      }
-    }';
-    $response = $this->query($query);
-    if (!$response->has('articleSearch') || !$response->get('articleSearch')->metaData) {
-      return [];
-    }
-    return array_filter(array_map(function ($item) {
-      return new RemoteArticle($item, $this);
-    }, $response->get('articleSearch')->metaData));
+    return array_map(fn ($item) => new RemoteArticle($item, $this), $this->searchContentByTitle('article', $title));
+  }
+
+  /**
+   * Fetches titles and tags for suggestions in a single remote request.
+   *
+   * @param string $type
+   *   The remote content type, article or document.
+   * @param string $title
+   *   The title search text.
+   *
+   * @return object[]
+   *   Lightweight search results with their suggestion metadata.
+   */
+  private function searchContentByTitle(string $type, string $title): array {
+    // Search metaData omits tags. Request only the needed item fields instead
+    // of fetching the complete content separately for every matching ID.
+    $fields = ['id', 'title', 'tags'];
+    $fields['content_space'] = ['tags'];
+    $result = $this->fetchData($type . 'Search', ['title' => json_encode($title, JSON_THROW_ON_ERROR)], ['items' => $fields]);
+    return $result->items ?? [];
   }
 
   /**
