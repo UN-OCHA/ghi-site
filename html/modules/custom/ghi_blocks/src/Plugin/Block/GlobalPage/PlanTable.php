@@ -272,6 +272,8 @@ class PlanTable extends GHIBlockBase implements FrontendTableBlockInterface, HPC
           column_type: 'amount',
           progress_group: 'people',
           theme_options: ['decimals' => 1],
+          cell_properties: ['export_commentary' => $this->getFootnoteForProperty($footnotes, 'prioritized_target')],
+          additional_data: [$this->buildFootnoteTooltip($footnotes, 'prioritized_target')],
         ),
         'expected_reach' => $this->buildPlanTableCell(
           value: $expected_reach,
@@ -311,6 +313,8 @@ class PlanTable extends GHIBlockBase implements FrontendTableBlockInterface, HPC
           value: $prioritized_requirements,
           column_type: 'currency',
           progress_group: 'financial',
+          cell_properties: ['export_commentary' => $this->getFootnoteForProperty($footnotes, 'prioritized_requirements')],
+          additional_data: [$this->buildFootnoteTooltip($footnotes, 'prioritized_requirements')],
         ),
         'funding' => $this->buildPlanTableCell(
           value: $funding,
