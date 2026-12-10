@@ -19,8 +19,10 @@ trait FootnotePropertyTrait {
     $options = [
       'in_need' => $this->t('In need'),
       'target' => $this->t('Target'),
+      'prioritized_target' => $this->t('Prioritized target'),
       'estimated_reach' => $this->t('Estimated reach'),
       'requirements' => $this->t('Requirements'),
+      'prioritized_requirements' => $this->t('Prioritized requirements'),
       'funding' => $this->t('Funding'),
     ];
     return array_map(function ($option) {

@@ -2,6 +2,8 @@
 
 namespace Drupal\Tests\ghi_blocks\Kernel\Global;
 
+use Drupal\Core\Field\FieldDefinitionInterface;
+use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Plugin\Context\Context;
 use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\ghi_blocks\Plugin\Block\GlobalPage\PlanTable;
@@ -142,6 +144,57 @@ class PlanTableTest extends PlanBlockKernelTestBase {
     $this->assertArrayHasKey('cache_tags', $table_data);
     $row = reset($table_data['rows']);
     $this->assertTrue($row['inneed']['data'][0]['#table_cell']);
+  }
+
+  /**
+   * Tests plan footnotes are included in table cells and Excel exports.
+   */
+  public function testPlanFootnotes(): void {
+    $this->config('ghi_blocks.global_settings')->set('2024', [
+      'requirements' => TRUE,
+      'prioritized_target' => TRUE,
+      'prioritized_requirements' => TRUE,
+    ])->save();
+    $notes = [
+      'in_need' => 'People in need footnote',
+      'target' => 'Target footnote',
+      'prioritized_target' => 'Prioritized target footnote',
+      'requirements' => 'Requirements footnote',
+      'prioritized_requirements' => 'Prioritized requirements footnote',
+    ];
+    $plan = $this->mockPlan([
+      'prioritized_target' => 0,
+      'prioritized_requirements' => 0,
+      'footnotes' => $notes,
+    ])->reveal();
+    $unannotated_plan = $this->mockPlan([
+      'prioritized_target' => 100,
+      'prioritized_requirements' => 1000,
+      'footnotes' => ['target' => 'Another target footnote', 'requirements' => 'Another requirements footnote'],
+    ])->reveal();
+    $plugin = $this->getBlockPlugin();
+    $this->mockPlanOverviewQuery($plugin, [$plan, $unannotated_plan]);
+
+    $columns = [
+      'inneed' => 'in_need',
+      'targeted' => 'target',
+      'prioritized_target' => 'prioritized_target',
+      'requirements' => 'requirements',
+      'prioritized_requirements' => 'prioritized_requirements',
+    ];
+    foreach ([$plugin->buildTableData(), $plugin->buildDownloadData()] as $table) {
+      $row = $table['rows'][$plan->id()];
+      foreach ($columns as $column => $property) {
+        $this->assertSame($notes[$property], $row[$column]['data'][1]['#tooltip']['#plain_text']);
+        $this->assertSame($notes[$property], $row[$column]['export_commentary']);
+        $this->assertTrue($row[$column]['data'][0]['#table_cell']);
+      }
+      foreach (['prioritized_target', 'prioritized_requirements'] as $property) {
+        $this->assertSame(0, $row[$property]['data-raw-value']);
+        $this->assertNull($table['rows'][$unannotated_plan->id()][$property]['data'][1]);
+        $this->assertNull($table['rows'][$unannotated_plan->id()][$property]['export_commentary']);
+      }
+    }
   }
 
   /**
@@ -324,6 +377,7 @@ class PlanTableTest extends PlanBlockKernelTestBase {
       'funding' => 1000000,
       'coverage' => 50.0,
       'can_link_to_fts' => FALSE,
+      'footnotes' => [],
     ];
 
     $plan_name = 'Test Plan ' . $id;
@@ -333,7 +387,10 @@ class PlanTableTest extends PlanBlockKernelTestBase {
     $plan_entity->getShortName()->willReturn($plan_name);
     $plan_entity->getYear()->willReturn(2024);
     $plan_entity->getCacheTags()->willReturn(['plan:' . $id]);
-    $plan_entity->hasField('field_footnotes')->willReturn(FALSE);
+    $plan_entity->hasField('field_footnotes')->willReturn(!empty($values['footnotes']));
+    if ($values['footnotes']) {
+      $plan_entity->get('field_footnotes')->willReturn($this->mockFootnotes($values['footnotes']));
+    }
     $plan_entity->needsYear()->willReturn(FALSE);
     $plan_entity->canLinkToFts()->willReturn($values['can_link_to_fts']);
     $plan_entity->getSourceId()->willReturn($id);
@@ -367,6 +424,23 @@ class PlanTableTest extends PlanBlockKernelTestBase {
     $plan->getPlanStatusLabel()->willReturn('Published');
 
     return $plan;
+  }
+
+  /**
+   * Mocks a footnotes field with the given texts keyed by property.
+   */
+  private function mockFootnotes(array $notes): FieldItemListInterface {
+    $definition = $this->createMock(FieldDefinitionInterface::class);
+    $definition->method('getSetting')->with('available_properties')->willReturn(array_keys($notes));
+    $values = [];
+    foreach ($notes as $property => $text) {
+      $values[] = ['property' => $property, 'footnote' => $text];
+    }
+    $field = $this->createMock(FieldItemListInterface::class);
+    $field->method('isEmpty')->willReturn(FALSE);
+    $field->method('getFieldDefinition')->willReturn($definition);
+    $field->method('getValue')->willReturn($values);
+    return $field;
   }
 
   /**
