@@ -211,6 +211,7 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__status', 'Draft');
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__configured', '2026');
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__displayed', '2026');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__operations-year', '2026');
     $this->assertSession()->elementNotExists('css', '.ghi-gho-frontpage__fallback');
     $this->assertSession()->linkNotExists('Edit homepage container');
     $this->assertSession()->linkNotExists('Edit frontpage layout');
@@ -245,11 +246,13 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
     $this->drupalGet($url, $options);
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__configured', '2027');
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__displayed', '2026');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__operations-year', '2026');
     $this->assertSession()->elementTextContains('css', '.ghi-gho-frontpage__fallback', 'Using fallback year');
 
     $this->loadHomepage()->setPublished()->save();
     $this->drupalGet($url, $options);
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__displayed', '2027');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__operations-year', '2027');
     $this->assertSession()->elementNotExists('css', '.ghi-gho-frontpage__fallback');
     $this->assertSession()->elementTextContains('css', '.ghi-gho-frontpage__notice', 'GHO 2027 is Draft');
     $this->assertFalse($this->loadYear()->isPublished());
@@ -260,11 +263,13 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
     $this->assertSession()->linkNotExists('Edit frontpage layout');
     $this->assertSession()->buttonNotExists('Unpublish homepage container');
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__displayed', '2027');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__operations-year', '2027');
 
     $this->config('system.site')->set('page.front', '/other')->save();
     $this->drupalGet($url, $options);
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__configured', 'Unavailable');
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__displayed', 'Unavailable');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__operations-year', 'Unavailable');
   }
 
   /**

@@ -2,6 +2,7 @@
 
 namespace Drupal\ghi_gho;
 
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\node\NodeInterface;
@@ -48,18 +49,26 @@ class HomepagePublication {
    * @return array|null
    *   The variant, component, default year and saved configuration fingerprint.
    */
-  public function getDefaultBlock(): ?array {
+  public function getDefaultBlock(?CacheableMetadata $cacheability = NULL): ?array {
+    $site = $this->configFactory->get('system.site');
+    $cacheability?->addCacheableDependency($site);
     // These integrations are optional: standalone GHO administration must
     // still work when Node or Page Manager is not installed.
     if (!$this->entityTypeManager->hasDefinition('page') || !$this->entityTypeManager->hasDefinition('page_variant')) {
       return NULL;
     }
+    $cacheability?->addCacheTags($this->entityTypeManager->getDefinition('page')->getListCacheTags());
+    $cacheability?->addCacheTags($this->entityTypeManager->getDefinition('page_variant')->getListCacheTags());
     $page = $this->entityTypeManager->getStorage('page')->load('homepage');
-    if (!$page || !$page->status() || $this->configFactory->get('system.site')->get('page.front') !== str_replace('/{year}', '', $page->getPath())) {
+    if ($page) {
+      $cacheability?->addCacheableDependency($page);
+    }
+    if (!$page || !$page->status() || $site->get('page.front') !== str_replace('/{year}', '', $page->getPath())) {
       return NULL;
     }
     $matches = [];
     foreach ($this->entityTypeManager->getStorage('page_variant')->loadByProperties(['page' => $page->id()]) as $variant) {
+      $cacheability?->addCacheableDependency($variant);
       if ($variant->getVariantPluginId() !== 'layout_builder') {
         continue;
       }
@@ -80,6 +89,34 @@ class HomepagePublication {
       }
     }
     return count($matches) === 1 ? reset($matches) : NULL;
+  }
+
+  /**
+   * Gets the frontpage's configured year or newest published homepage fallback.
+   *
+   * This follows the public Homepages block, independently of GHO status and
+   * without treating an explicitly requested historical page as the default.
+   */
+  public function getEffectiveYear(?CacheableMetadata $cacheability = NULL): ?int {
+    $block = $this->getDefaultBlock($cacheability);
+    if (!$block || !$this->entityTypeManager->hasDefinition('node')) {
+      return NULL;
+    }
+    // Include the list tag even when no container is published, so publishing
+    // the first container invalidates an empty cached Operations menu.
+    $cacheability?->addCacheTags(['node_list:homepage']);
+    $years = [];
+    $homepages = $this->entityTypeManager->getStorage('node')->loadByProperties([
+      'type' => 'homepage',
+      'status' => NodeInterface::PUBLISHED,
+    ]);
+    foreach ($homepages as $homepage) {
+      $cacheability?->addCacheableDependency($homepage);
+      if ($homepage->hasField('field_year') && $year = (int) $homepage->get('field_year')->value) {
+        $years[$year] = $year;
+      }
+    }
+    return $years[$block['year']] ?? ($years ? max($years) : NULL);
   }
 
 }

@@ -13,9 +13,11 @@
       <dl>
         <div><dt>{{ 'Configured default'|t }}</dt><dd class="ghi-gho-frontpage__configured">{{ configured_year }}</dd></div>
         <div><dt>{{ 'Currently displayed'|t }}</dt><dd class="ghi-gho-frontpage__displayed">{{ displayed_year }}</dd></div>
+        <div><dt>{{ 'Operations menu year'|t }}</dt><dd class="ghi-gho-frontpage__operations-year">{{ operations_year }}</dd></div>
       </dl>
       {% if fallback %}<strong class="ghi-gho-frontpage__fallback">{{ 'Using fallback year'|t }}</strong>{% endif %}
       <p>{{ frontpage_description }}</p>
+      <p>{{ 'The Operations menu follows the year displayed on the frontpage. Only published plan sections are shown to visitors.'|t }}</p>
       <div class="ghi-gho-frontpage__actions">{{ frontpage_actions }}</div>
     </section>
   </div>

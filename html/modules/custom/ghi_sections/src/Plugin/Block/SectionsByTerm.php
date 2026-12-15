@@ -9,12 +9,13 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\ReplaceCommand;
 use Drupal\Core\Block\Attribute\Block;
 use Drupal\Core\Block\BlockBase;
-use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Form\SubformStateInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\ghi_gho\HomepagePublication;
 use Drupal\ghi_sections\Entity\Section;
 use Drupal\ghi_subpages\SubpageTrait;
 use Drupal\taxonomy\Entity\Term;
@@ -61,15 +62,20 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
   protected $sectionManager;
 
   /**
+   * The saved frontpage year and published homepage fallback.
+   */
+  protected HomepagePublication $homepagePublication;
+
+  /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
-    /** @var \Drupal\ghi_subpages\Plugin\Block\SubpageNavigation $instance */
     $instance = new static($configuration, $plugin_id, $plugin_definition);
     $instance->entityTypeManager = $container->get('entity_type.manager');
     $instance->entityFieldManager = $container->get('entity_field.manager');
     $instance->moduleHandler = $container->get('module_handler');
     $instance->sectionManager = $container->get('ghi_sections.manager');
+    $instance->homepagePublication = $container->get('ghi_gho.homepage_publication');
     return $instance;
   }
 
@@ -81,8 +87,7 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
     if (empty($label)) {
       return $label;
     }
-    $year = $this->configuration['year'] ?? date('Y');
-    return str_replace('{year}', $year, $label);
+    return str_replace('{year}', (string) $this->getYear(), $label);
   }
 
   /**
@@ -90,18 +95,23 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
    */
   public function build() {
     $build = [];
+    $cacheability = (new CacheableMetadata())->setCacheTags([
+      'base_object_list',
+      'base_object_list:' . $this->configuration['bundle'],
+      'node_list:section',
+      'taxonomy_term_list:' . $this->configuration['vocabulary_id'],
+    ]);
+    $year = $this->getYear($cacheability);
 
     $terms = $this->getTerms();
-    $sections_by_terms = $this->getSectionsByTerms();
+    foreach ($terms ?? [] as $term) {
+      $cacheability->addCacheableDependency($term);
+    }
+    $sections_by_terms = $year ? $this->getSectionsByTerms($year, $cacheability) : [];
     if (empty($sections_by_terms)) {
+      $cacheability->applyTo($build);
       return $build;
     }
-
-    $cache_tags = [
-      'base_object_list',
-      'base_object_list:plan',
-      'node_list:section',
-    ];
 
     $list_build = [
       '#theme' => 'item_list',
@@ -110,7 +120,6 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
 
     foreach ($sections_by_terms as $term_id => $section_nodes) {
       $term = $terms[$term_id];
-      $cache_tags = Cache::mergeTags($cache_tags, $term->getCacheTags(), [$term->getEntityTypeId() . '_list:' . $term->bundle()]);
 
       if (empty($section_nodes)) {
         continue;
@@ -125,7 +134,6 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
       $section_links = [];
       /** @var \Drupal\node\NodeInterface[] $section_nodes */
       foreach ($section_nodes as $section_node) {
-        $cache_tags = Cache::mergeTags($cache_tags, $section_node->getCacheTags());
         $section_label = $section_node->label();
         $section_links[(string) $section_label . '__' . $section_node->id()] = $section_node->toLink()->toRenderable();
       }
@@ -157,12 +165,32 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
         ],
         0 => $list_build,
       ],
-      '#cache' => [
-        'tags' => $cache_tags,
-      ],
     ];
 
+    $cacheability->applyTo($build);
     return $build;
+  }
+
+  /**
+   * Whether this is the Operations menu rather than another section list.
+   */
+  private function followsFrontpage(): bool {
+    return $this->configuration['bundle'] === 'plan'
+      && $this->configuration['reference_field'] === 'field_operations_category'
+      && $this->configuration['vocabulary_id'] === 'operations_category';
+  }
+
+  /**
+   * Resolves the year consistently for the menu heading and its section links.
+   */
+  private function getYear(?CacheableMetadata $cacheability = NULL): ?int {
+    // Keep independently configured section lists working when there is no
+    // identifiable Homepages block. An empty published-homepage list, however,
+    // must produce an empty Operations menu, not a calendar-year fallback.
+    if ($this->followsFrontpage() && $this->homepagePublication->getDefaultBlock($cacheability)) {
+      return $this->homepagePublication->getEffectiveYear($cacheability);
+    }
+    return (int) ($this->configuration['year'] ?? date('Y'));
   }
 
   /**
@@ -201,15 +229,19 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
   /**
    * Get the sections grouped by term ids.
    *
+   * @param int $year
+   *   The resolved menu year.
+   * @param \Drupal\Core\Cache\CacheableMetadata $cacheability
+   *   Collects dependencies, including access checks for omitted sections.
+   *
    * @return array
    *   An array keyed by term ids, each item holding an array of section nodes.
    */
-  private function getSectionsByTerms() {
+  private function getSectionsByTerms(int $year, CacheableMetadata $cacheability) {
     $conf = $this->getConfiguration();
 
     $bundle = $conf['bundle'] ?? NULL;
     $reference_field = $conf['reference_field'] ?? NULL;
-    $year = $conf['year'] ?? date('Y');
     $terms = $this->getTerms();
 
     if (empty($terms) || empty($bundle) || empty($reference_field)) {
@@ -244,7 +276,10 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
 
       $term_nodes = [];
       foreach ($section_nodes as $section_node) {
-        if (!$section_node->access('view')) {
+        $access = $section_node->access('view', NULL, TRUE);
+        $cacheability->addCacheableDependency($section_node);
+        $cacheability->addCacheableDependency($access);
+        if (!$access->isAllowed()) {
           continue;
         }
         $term_nodes[] = $section_node;
@@ -348,8 +383,15 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
       '#maxlength' => 4,
       '#min' => 2017,
       '#max' => date('Y') + 1,
-      '#default_value' => $conf['year'],
+      '#default_value' => $conf['year'] ?? NULL,
     ];
+    if ($this->followsFrontpage() && $this->homepagePublication->getDefaultBlock()) {
+      $form['year'] = [
+        '#type' => 'item',
+        '#title' => $this->t('Year'),
+        '#markup' => $this->t('Follows the year displayed on the frontpage, including its published-homepage fallback.'),
+      ];
+    }
 
     return $form;
   }
@@ -361,7 +403,9 @@ class SectionsByTerm extends BlockBase implements ContainerFactoryPluginInterfac
     $this->configuration['bundle'] = $form_state->getValue('bundle');
     $this->configuration['reference_field'] = $form_state->getValue('reference_field');
     $this->configuration['vocabulary_id'] = $form_state->getValue('vocabulary_id');
-    $this->configuration['year'] = $form_state->getValue('year');
+    if ($form_state->hasValue('year')) {
+      $this->configuration['year'] = $form_state->getValue('year');
+    }
   }
 
   /**
