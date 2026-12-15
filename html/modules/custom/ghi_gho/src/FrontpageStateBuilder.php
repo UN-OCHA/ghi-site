@@ -30,10 +30,7 @@ class FrontpageStateBuilder {
     $homepages = $this->homepagePublication->getHomepages();
     $homepage = $homepages[(int) $year->id()] ?? NULL;
     $block = $this->homepagePublication->getDefaultBlock();
-    $published = array_filter($homepages, fn ($container) => $container->isPublished());
-    // Match the Homepages block: use the configured year when published,
-    // otherwise fall back to the newest published container, regardless of GHO.
-    $displayed = $block ? (isset($published[$block['year']]) ? $block['year'] : array_key_first($published)) : NULL;
+    $displayed = $this->homepagePublication->getEffectiveYear();
     $fallback = $block && $block['year'] && $displayed && $displayed !== $block['year'];
     $props = [
       'year' => (string) $year->label(),
@@ -44,6 +41,7 @@ class FrontpageStateBuilder {
         : $this->t('No unique homepage container was found for @year.', ['@year' => $year->label()])),
       'configured_year' => (string) ($block ? ($block['year'] ?: $this->t('Latest published year')) : $this->t('Unavailable')),
       'displayed_year' => (string) ($block ? ($displayed ?: $this->t('No published homepage container')) : $this->t('Unavailable')),
+      'operations_year' => (string) ($block ? ($displayed ?: $this->t('No published homepage container')) : $this->t('Unavailable')),
       'fallback' => (bool) $fallback,
       'frontpage_description' => (string) ($block
         ? ($fallback ? $this->t('The configured year has no published homepage container. The frontpage displays the latest published year instead.') : $this->t('The frontpage uses the configured year if its homepage container is published; otherwise it uses the latest published year.'))
