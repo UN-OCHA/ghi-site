@@ -237,12 +237,26 @@ abstract class RemoteSourceBaseHpcContentModule extends RemoteSourceBase impleme
    *   Lightweight search results with their suggestion metadata.
    */
   private function searchContentByTitle(string $type, string $title): array {
+    $terms = array_values(array_unique(preg_split('/\s+/u', trim($title), -1, PREG_SPLIT_NO_EMPTY)));
+    if (!$terms) {
+      return [];
+    }
+    // CM returns all accessible title matches. Use the longest word to keep
+    // the response small, then require the remaining words without extra calls.
+    $search = array_reduce($terms, fn ($longest, $term) => mb_strlen($term) > mb_strlen($longest) ? $term : $longest, '');
     // Search metaData omits tags. Request only the needed item fields instead
     // of fetching the complete content separately for every matching ID.
     $fields = ['id', 'title', 'tags'];
     $fields['content_space'] = ['tags'];
-    $result = $this->fetchData($type . 'Search', ['title' => json_encode($title, JSON_THROW_ON_ERROR)], ['items' => $fields]);
-    return $result->items ?? [];
+    $result = $this->fetchData($type . 'Search', ['title' => json_encode($search, JSON_THROW_ON_ERROR)], ['items' => $fields]);
+    return array_values(array_filter($result->items ?? [], function ($item) use ($terms) {
+      foreach ($terms as $term) {
+        if (mb_stripos($item->title, $term) === FALSE) {
+          return FALSE;
+        }
+      }
+      return TRUE;
+    }));
   }
 
   /**
@@ -476,7 +490,7 @@ abstract class RemoteSourceBaseHpcContentModule extends RemoteSourceBase impleme
    *   TRUE if the payload should stay on the normal cache path.
    */
   private function isHighCardinalitySearchQuery(string $payload): bool {
-    return str_contains($payload, 'articleSearch(title:') || str_contains($payload, 'documentSearch(title:');
+    return (bool) preg_match('/\b(?:article|document)Search\s*\(\s*title\s*:/', $payload);
   }
 
   /**

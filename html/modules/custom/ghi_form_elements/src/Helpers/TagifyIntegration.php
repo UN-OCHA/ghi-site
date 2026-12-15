@@ -97,6 +97,16 @@ final class TagifyIntegration {
       $item['readonly'] = in_array((string) $item['value'], $fixed_ids, TRUE);
     }
     unset($item);
+    $replacement = NULL;
+    if (!empty($element['#ghi_tagify_replacement']) && isset($element['#remote_source']) && !$multiple) {
+      $article = $element['#type'] === 'remote_article_autocomplete';
+      $replacement = [
+        'confirm' => $element['#ghi_tagify_replacement']['confirm'] ?? 'inline',
+        'replaceLabel' => (string) ($article ? t('Replace article') : t('Replace document')),
+        'currentLabel' => (string) ($article ? t('Current article') : t('Current document')),
+        'confirmLabel' => (string) ($article ? t('Select this article') : t('Select this document')),
+      ];
+    }
     $classes = $element['#attributes']['class'] ?? [];
     // Neither core jQuery UI nor the contrib behavior should bind a second UI.
     $element['#attributes']['class'] = array_values(array_diff($classes, ['form-autocomplete', 'tagify-widget']));
@@ -107,6 +117,9 @@ final class TagifyIntegration {
       'create' => !empty($element['#autocreate']),
       'items' => $items,
       'fixedIds' => $fixed_ids,
+      'hideDescriptionWhenSelected' => !empty($element['#ghi_tagify_hide_description_when_selected']),
+      'restoreSelection' => isset($element['#remote_source']),
+      'replacement' => $replacement,
     ]);
     if ($json) {
       $element['#attached']['library'] = array_values(array_diff($element['#attached']['library'] ?? [], [
@@ -116,6 +129,7 @@ final class TagifyIntegration {
       ]));
     }
     $element['#maxlength'] = NULL;
+    $element['#description_display'] = 'after';
     $element['#attached']['library'][] = 'ghi_form_elements/tagify';
     return $element;
   }

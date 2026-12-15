@@ -8,6 +8,14 @@
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Element;
 use Drupal\ghi_form_elements\Helpers\TagifyIntegration;
+use Drupal\ghi_form_elements\Plugin\views\display\WordMatchEntityReference;
+
+/**
+ * Implements hook_views_plugins_display_alter().
+ */
+function ghi_form_elements_views_plugins_display_alter(array &$definitions): void {
+  $definitions['entity_reference']['class'] = WordMatchEntityReference::class;
+}
 
 /**
  * Implements hook_element_info_alter().

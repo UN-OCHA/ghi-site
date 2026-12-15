@@ -4,6 +4,7 @@ namespace Drupal\ghi_templates\Plugin\EntityReferenceSelection;
 
 use Drupal\Core\Entity\Attribute\EntityReferenceSelection;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\ghi_templates\Entity\PageTemplateInterface;
 use Drupal\node\Plugin\EntityReferenceSelection\NodeSelection;
 
 /**
@@ -24,6 +25,25 @@ class TemplateSourceSelection extends NodeSelection {
   protected function buildEntityQuery($match = NULL, $match_operator = 'CONTAINS') {
     // Keep core's bundle and access conditions without its title-only search.
     $query = parent::buildEntityQuery(NULL, $match_operator);
+    if (isset($this->entityFieldManager->getFieldStorageDefinitions('node')['field_orphaned'])) {
+      // Orphaned imports remain viewable but cannot supply a usable source.
+      // Filter before LIMIT, including ID validation, rather than hiding them
+      // only after they have displaced valid suggestions.
+      $usable = $query->orConditionGroup()
+        ->notExists('field_orphaned')
+        ->condition('field_orphaned', 0);
+      $template = $this->getConfiguration()['entity'] ?? NULL;
+      if ($match === NULL && $template instanceof PageTemplateInterface && !$template->isNew()) {
+        // An immutable saved origin may become orphaned later. Keep that
+        // existing reference valid when editing the template's other fields.
+        $saved = $this->entityTypeManager->getStorage('page_template')->loadUnchanged($template->id());
+        $source_id = $saved?->get('field_entity_reference')->target_id;
+        if ($source_id) {
+          $usable->condition('nid', $source_id);
+        }
+      }
+      $query->condition($usable);
+    }
     if ($match === NULL || trim($match) === '') {
       return $query;
     }

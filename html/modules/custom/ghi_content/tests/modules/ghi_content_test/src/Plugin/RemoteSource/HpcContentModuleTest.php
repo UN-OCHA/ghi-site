@@ -95,7 +95,7 @@ class HpcContentModuleTest extends RemoteSourceBaseHpcContentModule implements R
     if (stripos($long_article->getTitle(), $title) !== FALSE) {
       $articles[] = $long_article;
     }
-    return $articles;
+    return array_values($articles);
   }
 
   /**

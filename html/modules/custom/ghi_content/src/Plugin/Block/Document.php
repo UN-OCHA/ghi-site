@@ -121,6 +121,7 @@ class Document extends ContentBlockBase implements AutomaticTitleBlockInterface 
       '#type' => 'remote_document',
       '#default_value' => $this->getDocument(),
       '#required' => TRUE,
+      '#ghi_tagify_replacement' => TRUE,
     ];
 
     $form['show_title'] = [

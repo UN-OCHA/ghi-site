@@ -17,7 +17,9 @@
     attach(context) {
       once('ghi-tagify', '[data-ghi-tagify]', context).forEach((original) => {
         const config = JSON.parse(original.dataset.ghiTagify);
+        const initialItems = config.items.map((item) => ({ ...item }));
         const locked = Boolean(original.matches(':disabled') || original.readOnly);
+        let replacement;
         const input = document.createElement('input');
         input.id = `${original.id}-tagify`;
         input.className = 'ghi-tagify__transport';
@@ -89,11 +91,15 @@
         tagify.DOM.scope.classList.toggle('ghi-tagify--single', !config.multiple);
         tagify.DOM.scope.classList.toggle('ghi-tagify--locked', locked);
         const label = original.labels && original.labels[0];
+        const focusInput = () => replacement && !replacement.editing ? replacement.focus() : tagify.DOM.input.focus();
         if (label) {
           label.id = label.id || `${original.id}-label`;
           tagify.DOM.input.setAttribute('aria-labelledby', label.id);
           label.htmlFor = input.id;
-          label.addEventListener('click', () => tagify.DOM.input.focus());
+          label.addEventListener('click', focusInput);
+          if (locked) {
+            tagify.DOM.scope.setAttribute('aria-labelledby', label.id);
+          }
         }
         tagify.DOM.input.setAttribute('aria-required', original.required ? 'true' : 'false');
         if (original.getAttribute('aria-describedby')) {
@@ -105,12 +111,46 @@
         original.required = false;
         tagify.addTags(config.items);
         input.hidden = true;
+        const descriptionId = `${original.id}--description`;
+        const fieldDescription = document.getElementById(descriptionId);
+        const description = config.hideDescriptionWhenSelected ? fieldDescription : null;
+        const describedBy = (original.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        const descriptionHidden = description && description.hidden;
+        const updateDescription = (searchVisible = true) => {
+          if (!description) {
+            return;
+          }
+          description.hidden = descriptionHidden || !searchVisible || Boolean(tagify.value.length);
+          // Remove only the hidden search instruction from the accessible
+          // description; validation messages and other help remain associated.
+          const ids = describedBy.filter((id) => !description.hidden || id !== descriptionId);
+          [original, tagify.DOM.input].forEach((element) => {
+            if (ids.length) {
+              element.setAttribute('aria-describedby', ids.join(' '));
+            }
+            else {
+              element.removeAttribute('aria-describedby');
+            }
+          });
+        };
+        updateDescription();
         let controller;
         let request = 0;
         let destroyed = false;
         let notifyTimer;
-        const sync = (notify = false) => {
+        let cancelChange;
+        const sync = (notify = false, commit = false) => {
           const values = tagify.value;
+          updateDescription(!replacement || replacement.editing);
+          // A replacement is only a candidate until its explicit confirmation.
+          // All other form actions must continue submitting the active value.
+          if (replacement && !commit) {
+            replacement.update();
+            return;
+          }
+          if (cancelChange) {
+            cancelChange.hidden = Boolean(values.length);
+          }
           original.value = config.transport === 'json'
             ? JSON.stringify(values.map((item) => item.entity_id ? { entity_id: item.entity_id, value: item.value } : { value: item.value }))
             : values.map((item) => {
@@ -197,6 +237,25 @@
         status.className = 'visually-hidden';
         status.setAttribute('role', 'status');
         tagify.DOM.scope.after(status);
+        if (!config.replacement && config.restoreSelection && !config.multiple && !locked && initialItems.length) {
+          cancelChange = document.createElement('button');
+          cancelChange.type = 'button';
+          cancelChange.className = 'button button--small ghi-tagify__cancel-change';
+          cancelChange.textContent = Drupal.t('Cancel change');
+          cancelChange.hidden = true;
+          cancelChange.addEventListener('click', () => {
+            resetSearch();
+            // Clearing also clears the whitelist. Restore the original valid
+            // items before asking Tagify to validate and display them again.
+            tagify.whitelist = initialItems;
+            tagify.addTags(initialItems);
+            sync(true);
+            tagify.getTagElms()[0].focus();
+            status.textContent = Drupal.t('Previous selection restored.');
+          });
+          // Field help must stay directly below its input, ahead of actions.
+          (fieldDescription || status).after(cancelChange);
+        }
         tagify.on('blur', resetSearch);
         tagify.on('input', (event) => {
           status.textContent = '';
@@ -263,6 +322,9 @@
         if (form) {
           form.addEventListener('submit', onSubmit);
         }
+        if (config.replacement && !config.multiple && !locked) {
+          replacement = Drupal.ghiTagifyReplacement({ original, tagify, config, initialItems, fieldDescription, status, content, sync, resetSearch, updateDescription });
+        }
         let sortable;
         if (config.multiple && !locked && !config.fixedIds.length) {
           sortable = Sortable.create(tagify.DOM.scope, {
@@ -288,8 +350,27 @@
             if (form) {
               form.removeEventListener('submit', onSubmit);
             }
+            if (label) {
+              label.removeEventListener('click', focusInput);
+              label.htmlFor = original.id;
+            }
             tagify.DOM.input.removeEventListener('keydown', onDraftKeyDown, true);
             status.remove();
+            if (replacement) {
+              replacement.destroy();
+            }
+            if (cancelChange) {
+              cancelChange.remove();
+            }
+            if (description) {
+              description.hidden = descriptionHidden;
+              if (describedBy.length) {
+                original.setAttribute('aria-describedby', describedBy.join(' '));
+              }
+              else {
+                original.removeAttribute('aria-describedby');
+              }
+            }
             tagify.destroy();
             input.remove();
           }
