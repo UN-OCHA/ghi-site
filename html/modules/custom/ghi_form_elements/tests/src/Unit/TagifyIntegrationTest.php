@@ -68,6 +68,28 @@ class TagifyIntegrationTest extends UnitTestCase {
     $this->assertSame($element['#value'], $settings['items'][0]['reference']);
     $this->assertSame('core', $settings['transport']);
     $this->assertFalse($settings['multiple']);
+    $this->assertNull($settings['replacement']);
+  }
+
+  /**
+   * Replacement controls require explicit opt-in on a remote field.
+   */
+  public function testReplacementOptIn(): void {
+    $element = [
+      '#type' => 'remote_article_autocomplete',
+      '#remote_source' => 'test',
+      '#value' => '',
+    ];
+    $built = TagifyIntegration::afterBuild($element, new FormState());
+    $this->assertNull(json_decode($built['#attributes']['data-ghi-tagify'], TRUE)['replacement']);
+    foreach (['article', 'document'] as $type) {
+      $element['#type'] = 'remote_' . $type . '_autocomplete';
+      $element['#ghi_tagify_replacement'] = ['confirm' => 'select'];
+      $built = TagifyIntegration::afterBuild($element, new FormState());
+      $settings = json_decode($built['#attributes']['data-ghi-tagify'], TRUE)['replacement'];
+      $this->assertSame('select', $settings['confirm']);
+      $this->assertSame('Replace ' . $type, $settings['replaceLabel']);
+    }
   }
 
   /**

@@ -27,14 +27,21 @@ final class AutocompleteMetadataMatcher implements EntityAutocompleteMatcherInte
     }
     $ids = array_filter(array_map(fn ($match) => EntityAutocomplete::extractEntityIdFromAutocompleteInput($match['value']), $matches));
     $entities = $this->entityTypeManager->getStorage($target_type)->loadMultiple($ids);
-    foreach ($matches as &$match) {
+    $accessible_matches = [];
+    foreach ($matches as $match) {
       $id = EntityAutocomplete::extractEntityIdFromAutocompleteInput($match['value']);
+      // Query access and entity label access can differ, e.g. orphaned imports.
+      // Keep restricted placeholders for stored values, never new suggestions.
+      if ($id && (!isset($entities[$id]) || !$entities[$id]->access('view label'))) {
+        continue;
+      }
       if (isset($entities[$id])) {
         // Retain the matcher's canonical value and HTML for native link fields.
         $match['tagify'] = TagifyIntegration::entityItem($entities[$id], count($selection_settings['target_bundles'] ?? []) !== 1);
       }
+      $accessible_matches[] = $match;
     }
-    return $matches;
+    return $accessible_matches;
   }
 
 }

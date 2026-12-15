@@ -31,6 +31,7 @@ class LinkAutocompleteTest extends WebDriverTestBase {
    */
   public function testMenuLinkWordMatching(): void {
     NodeType::create(['type' => 'autocomplete_page', 'name' => 'Autocomplete page'])->save();
+    NodeType::create(['type' => 'homepage', 'name' => 'Homepage container'])->save();
     $destination = Node::create([
       'type' => 'autocomplete_page',
       'title' => 'Afghanistan Humanitarian Needs and Response Plan 2026',
@@ -44,6 +45,15 @@ class LinkAutocompleteTest extends WebDriverTestBase {
     foreach ($other_titles as $title) {
       Node::create(['type' => 'autocomplete_page', 'title' => $title, 'status' => 1])->save();
     }
+    // Exclusions must run before the match limit: internal containers must
+    // neither appear nor crowd a legitimate standalone page out of results.
+    for ($i = 0; $i < 105; $i++) {
+      Node::create([
+        'type' => 'homepage',
+        'title' => 'Afghanistan 2026 homepage container ' . $i,
+        'status' => 1,
+      ])->save();
+    }
     Menu::create(['id' => 'selector_test', 'label' => 'Selector test'])->save();
     $link = MenuLinkContent::create([
       'title' => 'Plan menu link',
@@ -53,6 +63,8 @@ class LinkAutocompleteTest extends WebDriverTestBase {
     $link->save();
     $this->drupalLogin($this->drupalCreateUser(['administer menu', 'access content']));
     $this->drupalGet($link->toUrl('edit-form'));
+    $settings = $this->getSession()->evaluateScript('JSON.parse(document.querySelector("#edit-link-0-uri").getAttribute("data-ghi-tagify") || "null")');
+    $this->assertNull($settings, 'Menu links retain the native URL-compatible autocomplete.');
     foreach (['Afghanistan 2026', ' 2026   Afghanistan '] as $search) {
       $this->assertSession()->fieldExists('link[0][uri]')->setValue($search);
       $this->assertSession()->waitForElementVisible('css', '.ui-autocomplete .ui-state-active');

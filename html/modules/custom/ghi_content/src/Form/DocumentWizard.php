@@ -104,6 +104,7 @@ class DocumentWizard extends ContentWizardBase {
       '#type' => 'remote_document_autocomplete',
       '#title' => $this->t('Document'),
       '#remote_source' => $source ? $source->getPluginId() : NULL,
+      '#ghi_tagify_replacement' => ['confirm' => 'next'],
       '#description' => $this->t('Type the title of a document to see suggestions.'),
       '#default_value' => $document ? $document : NULL,
       '#required' => TRUE,
@@ -161,6 +162,7 @@ class DocumentWizard extends ContentWizardBase {
         '#type' => 'button',
         '#button_type' => 'primary',
         '#value' => $this->t('Next'),
+        '#attributes' => $step === array_flip($steps)['document'] ? ['data-ghi-tagify-confirm' => 'document'] : [],
         '#ajax' => [
           'event' => 'click',
           'callback' => [static::class, 'updateAjax'],

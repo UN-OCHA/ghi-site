@@ -45,6 +45,7 @@ tagify:
     component:
       css/tagify.css: {}
   js:
+    js/tagify_replacement.js: {}
     js/tagify.js: {}
   dependencies:
     - core/jquery

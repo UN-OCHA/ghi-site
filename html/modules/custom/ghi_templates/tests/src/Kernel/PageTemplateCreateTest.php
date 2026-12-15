@@ -207,6 +207,33 @@ class PageTemplateCreateTest extends KernelTestBase {
   }
 
   /**
+   * Orphaned sources cannot be selected, but existing origins remain valid.
+   */
+  public function testOrphanedTemplateSources(): void {
+    $this->setUpCurrentUser([], ['access content']);
+    $this->createField('node', 'section', 'boolean', 'field_orphaned', 'Orphaned');
+    $source = $this->createSection(['title' => 'Nigeria source', 'status' => 1, 'field_orphaned' => 0]);
+    $without_flag = $this->createSection(['title' => 'Nigeria empty flag', 'status' => 1]);
+    $template = PageTemplate::create(['title' => 'Existing origin', 'field_entity_reference' => $source]);
+    $template->save();
+    $source->set('field_orphaned', 1)->save();
+    $field = $this->entityTypeManager->getStorage('field_config')->load('page_template.page_template.field_entity_reference');
+    $field->setSetting('handler', 'ghi_template_source:node')->save();
+    $manager = $this->container->get('plugin.manager.entity_reference_selection');
+    $new = $manager->getSelectionHandler($field);
+    $this->assertSame([], $new->getReferenceableEntities('Nigeria source', 'CONTAINS', 1));
+    $this->assertSame([], $new->validateReferenceableEntities([$source->id()]));
+    $this->assertEquals([$without_flag->id()], array_keys($new->getReferenceableEntities('Nigeria', 'CONTAINS', 1)['section']));
+    $existing = $manager->getSelectionHandler($field, $template);
+    $this->assertEquals([$source->id()], array_values($existing->validateReferenceableEntities([$source->id()])));
+    $this->assertSame([], $existing->getReferenceableEntities('Nigeria source'));
+    // The exception must use the saved origin, never an edited entity value.
+    $other = $this->createSection(['title' => 'Another orphan', 'status' => 1, 'field_orphaned' => 1]);
+    $template->set('field_entity_reference', $other);
+    $this->assertSame([], $existing->validateReferenceableEntities([$other->id()]));
+  }
+
+  /**
    * Test that templates from subpages are correctly created.
    */
   public function testSubpageTemplate() {

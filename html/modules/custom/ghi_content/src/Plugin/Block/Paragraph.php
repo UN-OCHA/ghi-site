@@ -19,6 +19,7 @@ use Drupal\ghi_content\RemoteContent\RemoteArticleInterface;
 use Drupal\ghi_content\RemoteContent\RemoteContentInterface;
 use Drupal\ghi_content\RemoteContent\RemoteContentItemBaseInterface;
 use Drupal\ghi_content\RemoteContent\RemoteParagraphInterface;
+use Drupal\ghi_form_elements\Helpers\FormElementHelper;
 use Drupal\ghi_form_elements\Traits\CustomLinkTrait;
 use Drupal\gho_footnotes\GhoFootnotes;
 use Drupal\hpc_common\Helpers\ThemeHelper;
@@ -443,6 +444,9 @@ class Paragraph extends ContentBlockBase implements OptionalTitleBlockInterface,
       '#type' => 'remote_article',
       '#default_value' => $this->getArticle(),
       '#required' => TRUE,
+      '#ghi_tagify_replacement' => ['confirm' => 'select'],
+      '#ghi_remote_selection_reset' => ['paragraph', 'paragraph_id'],
+      '#element_validate' => [[ContentBlockBase::class, 'validateRemoteSelection']],
     ];
 
     $form['select_article'] = [
@@ -457,6 +461,9 @@ class Paragraph extends ContentBlockBase implements OptionalTitleBlockInterface,
         'parents' => ['settings', 'container'],
       ],
       '#next_step' => 'paragraph',
+      '#attributes' => [
+        'data-ghi-tagify-confirm' => FormElementHelper::getStateSelector($form, ['article', 'article_id']),
+      ],
     ];
 
     return $form;

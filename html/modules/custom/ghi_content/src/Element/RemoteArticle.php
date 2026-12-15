@@ -131,6 +131,7 @@ class RemoteArticle extends FormElementBase {
         '#description' => t('Type the title of an article to see suggestions.'),
         '#default_value' => !empty($values['article_id']) ? $remote_source->getArticle($values['article_id']) : NULL,
         '#required' => $element['#required'],
+        '#ghi_tagify_replacement' => $element['#ghi_tagify_replacement'] ?? FALSE,
       ];
     }
     else {
