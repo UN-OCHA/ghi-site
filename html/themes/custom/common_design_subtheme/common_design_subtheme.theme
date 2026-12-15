@@ -229,6 +229,8 @@ function common_design_subtheme_preprocess_block(&$variables) {
     $page_node = $block_instance->getPageNode();
     $qualified_bundles = [
       'section',
+      'needs',
+      'response',
       'population',
       'financials',
       'presence',
