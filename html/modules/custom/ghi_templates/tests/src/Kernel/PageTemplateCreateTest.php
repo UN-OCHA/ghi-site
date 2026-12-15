@@ -12,6 +12,7 @@ use Drupal\Tests\field\Traits\EntityReferenceFieldCreationTrait;
 use Drupal\Tests\ghi_base_objects\Traits\FieldTestTrait;
 use Drupal\Tests\ghi_sections\Traits\SectionTestTrait;
 use Drupal\Tests\ghi_subpages\Traits\SubpageTestTrait;
+use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\ghi_base_objects\Entity\BaseObject;
 use Drupal\ghi_blocks\Access\BlockPlacementAccess;
 use Drupal\ghi_blocks\Controller\AjaxBlockController;
@@ -26,6 +27,7 @@ use Drupal\layout_builder\Event\SectionComponentBuildRenderArrayEvent;
 use Drupal\layout_builder\Plugin\SectionStorage\OverridesSectionStorage;
 use Drupal\layout_builder\Section;
 use Drupal\layout_builder\SectionComponent;
+use Drupal\node\Entity\Node;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Route;
@@ -41,6 +43,7 @@ class PageTemplateCreateTest extends KernelTestBase {
   use EntityReferenceFieldCreationTrait;
   use SectionTestTrait;
   use SubpageTestTrait;
+  use UserCreationTrait;
 
   /**
    * Modules to enable.
@@ -131,6 +134,76 @@ class PageTemplateCreateTest extends KernelTestBase {
     ]);
     $violations = $page_template->validate();
     $this->assertEquals(1, $violations->count());
+  }
+
+  /**
+   * Tests source searches combine titles, operation names and plan years.
+   */
+  public function testTemplateSourceSearch(): void {
+    $this->setUpCurrentUser([], ['access content']);
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Nigeria HNRP', 'field_year' => 2027]);
+    $section = $this->createSection(['title' => 'Operation overview', 'field_base_object' => $plan, 'status' => 1]);
+    $sources = [$section];
+    $subpage_manager = $this->container->get('ghi_subpages.manager');
+    foreach (['needs', 'response', 'progress'] as $bundle) {
+      $source = $subpage_manager->loadStandardSubpage($section, $bundle);
+      $source->setPublished()->save();
+      $sources[] = $source;
+    }
+    $other_plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Nigeria HNRP', 'field_year' => 2026]);
+    $other_section = $this->createSection([
+      'title' => 'Earlier operation',
+      'field_base_object' => $other_plan,
+      'status' => 1,
+    ]);
+    $subpage_manager->loadStandardSubpage($other_section, 'progress')->setPublished()->save();
+
+    $export = (new FileStorage(dirname(DRUPAL_ROOT) . '/config'))->read('field.field.page_template.page_template.field_entity_reference');
+    $field = $this->entityTypeManager->getStorage('field_config')->load('page_template.page_template.field_entity_reference');
+    $field->setSettings($export['settings'])->save();
+    $handler = $this->container->get('plugin.manager.entity_reference_selection')->getSelectionHandler($field);
+    foreach ($sources as $source) {
+      $matches = $handler->getReferenceableEntities('Nigeria 2027 ' . $source->getTitle(), 'CONTAINS', 100);
+      $this->assertEquals([$source->id()], array_keys($matches[$source->bundle()]));
+    }
+    $this->assertSame([], $handler->getReferenceableEntities('Nigeria 2028 Progress'));
+    $this->assertEquals([$sources[3]->id()], array_keys($handler->getReferenceableEntities('2027 operation Progress')['progress']));
+    $this->assertCount(2, $handler->getReferenceableEntities('Progress')['progress']);
+    // Whitespace and word order do not change a combined search.
+    $this->assertEquals([$sources[3]->id()], array_keys($handler->getReferenceableEntities(' Progress  2027 Nigeria ')['progress']));
+
+    // Other allowed page types still match by title without a parent or plan.
+    $this->createContentType(['type' => 'article', 'name' => 'Article']);
+    $article = Node::create(['type' => 'article', 'title' => 'Independent source', 'status' => 1]);
+    $article->save();
+    $this->assertEquals([$article->id()], array_keys($handler->getReferenceableEntities('Independent source')['article']));
+    $this->assertEquals([$article->id()], array_values($handler->validateReferenceableEntities([$article->id()])));
+
+    $sources[3]->setUnpublished()->save();
+    $this->assertSame([], $handler->getReferenceableEntities('Nigeria 2027 Progress'));
+    $this->assertSame([], $handler->validateReferenceableEntities([$sources[3]->id()]));
+
+    // The new handler must not replace normal node selection elsewhere.
+    $manager = $this->container->get('plugin.manager.entity_reference_selection');
+    $default = $manager->getInstance(['target_type' => 'node', 'handler' => 'default']);
+    $this->assertSame('default:node', $default->getPluginId());
+    $this->assertSame([], $default->getReferenceableEntities('Nigeria 2027 Response'));
+  }
+
+  /**
+   * Tests source searches retain configured bundle restrictions.
+   */
+  public function testTemplateSourceSearchBundles(): void {
+    $this->setUpCurrentUser([], ['access content']);
+    $section = $this->createSection(['title' => 'Matching source', 'status' => 1]);
+    $manager = $this->container->get('plugin.manager.entity_reference_selection');
+    $handler = $manager->getInstance([
+      'target_type' => 'node',
+      'handler' => 'ghi_template_source:node',
+      'target_bundles' => ['progress' => 'progress'],
+    ]);
+    $this->assertSame([], $handler->getReferenceableEntities('Matching source'));
+    $this->assertSame([], $handler->validateReferenceableEntities([$section->id()]));
   }
 
   /**
