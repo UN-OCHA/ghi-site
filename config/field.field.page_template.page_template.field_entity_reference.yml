@@ -30,7 +30,7 @@ translatable: false
 default_value: {  }
 default_value_callback: ''
 settings:
-  handler: 'default:node'
+  handler: 'ghi_template_source:node'
   handler_settings:
     target_bundles:
       article: article
