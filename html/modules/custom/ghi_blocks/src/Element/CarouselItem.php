@@ -129,7 +129,7 @@ class CarouselItem extends FormElementBase {
       ],
       '#process_default_value' => FALSE,
       '#element_validate' => [[static::class, 'validateUrlElement']],
-      '#maxlength' => 256,
+      '#maxlength' => 2048,
     ];
     $element['button_label'] = [
       '#type' => 'textfield',

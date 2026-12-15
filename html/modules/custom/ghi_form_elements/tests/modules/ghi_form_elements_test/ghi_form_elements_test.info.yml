@@ -1,0 +1,8 @@
+name: GHI Form Elements Test
+type: module
+package: Testing
+core_version_requirement: ^11
+hidden: true
+dependencies:
+  - ghi_form_elements:ghi_form_elements
+  - ghi_content_test:ghi_content_test

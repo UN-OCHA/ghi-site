@@ -84,6 +84,7 @@ class DocumentWizard extends ContentWizardBase {
       $step++;
     }
     $form_state->set('step', $step);
+    $form['#completed_steps'] = array_slice($steps, 0, $step);
 
     $source = $this->getSubmittedSource($form_state) ?? reset($source_options);
     $document = $this->getSubmittedDocument($form_state);
@@ -134,6 +135,7 @@ class DocumentWizard extends ContentWizardBase {
       '#default_value' => $document ? trim($document->getTitle()) : NULL,
       '#required' => TRUE,
       '#size' => 128,
+      '#maxlength' => $this->entityFieldManager->getFieldDefinitions('node', DocumentManager::DOCUMENT_BUNDLE)['title']->getSetting('max_length'),
       '#access' => $step >= array_flip($steps)['title'],
     ];
 

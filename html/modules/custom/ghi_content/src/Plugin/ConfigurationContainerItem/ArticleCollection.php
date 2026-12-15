@@ -239,9 +239,6 @@ class ArticleCollection extends ConfigurationContainerItemPluginBase implements 
     // Get the values and update the config so that self::getArticleCount() has
     // everything it needs to fetch the articles.
     $values = $form_state->getValue($parents);
-    $values['tag_ids'] = array_map(function ($item) {
-      return ['target_id' => $item->entity_id];
-    }, json_decode($values['tag_ids']) ?? []);
     $this->config['article_selection_form']['tags'] = $values;
 
     // Get the selector so we know where the updated preview value must go.
