@@ -13,7 +13,7 @@ dependencies:
     - tagify
     - image
     - path
-    - text
+    - text_with_summary
 id: node.news_story.default
 targetEntityType: node
 bundle: news_story

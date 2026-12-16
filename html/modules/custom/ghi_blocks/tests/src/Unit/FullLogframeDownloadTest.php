@@ -2,7 +2,6 @@
 
 namespace Drupal\Tests\ghi_blocks\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\ghi_subpages\LogframeManager;
 use Drupal\ghi_blocks\Logframe\LogframeDownloadSource;
 use Drupal\ghi_subpages\Logframe\LogframeTableConfigBuilder;
@@ -25,7 +24,7 @@ use Drupal\hpc_api\Query\FabricQueryManager;
 use Drupal\hpc_downloads\Interfaces\HPCDownloadExcelMultipleInterface;
 use Drupal\hpc_downloads\DownloadSource\BlockSource;
 use Drupal\Tests\hpc_api\Traits\PrivateAccessorTrait;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -35,7 +34,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @group ghi_blocks
  */
-class FullLogframeDownloadTest extends UnitTestCase {
+class FullLogframeDownloadTest extends ContainerUnitTestBase {
 
   use PrivateAccessorTrait;
 
@@ -44,7 +43,7 @@ class FullLogframeDownloadTest extends UnitTestCase {
    */
   protected function setUp(): void {
     parent::setUp();
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('string_translation', $this->getStringTranslationStub());
     \Drupal::setContainer($container);
     drupal_static_reset();

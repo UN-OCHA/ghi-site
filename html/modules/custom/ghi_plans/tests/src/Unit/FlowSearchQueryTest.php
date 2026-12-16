@@ -3,11 +3,10 @@
 namespace Drupal\Tests\ghi_plans\Unit;
 
 use Drupal\Core\Cache\CacheBackendInterface;
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\ghi_plans\Plugin\EndpointQuery\FlowSearchQuery;
 use Drupal\hpc_api\Query\EndpointQuery;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use Prophecy\PhpUnit\ProphecyTrait;
@@ -17,17 +16,9 @@ use Prophecy\PhpUnit\ProphecyTrait;
  */
 #[CoversClass(FlowSearchQuery::class)]
 #[Group('ghi_plans')]
-class FlowSearchQueryTest extends UnitTestCase {
+class FlowSearchQueryTest extends ContainerUnitTestBase {
 
   use ProphecyTrait;
-
-  /**
-   * {@inheritdoc}
-   */
-  protected function setUp(): void {
-    parent::setUp();
-    \Drupal::setContainer(new ContainerBuilder());
-  }
 
   /**
    * {@inheritdoc}

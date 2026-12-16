@@ -70,18 +70,18 @@ index 42782ec04e721cfb9bf006a97be1a4339440ffbb..afa88bba6e4bffcfab9ace1fd1bf007b
        while (!$fiber->isTerminated()) {
          if ($fiber->isSuspended()) {
 diff --git a/core/lib/Drupal/Core/Render/Renderer.php b/core/lib/Drupal/Core/Render/Renderer.php
-index 29dea3d3e14e6b343cef11acc48c18ce69701da0..6389855f2aa9766eab6d9a66c2b6a418af22e241 100644
+index dd9edd6c93ca82d2ee5bc54b208491ffc251bc96..67a12d66b650c9249d2b58f58fecff2fb3025e4a 100644
 --- a/core/lib/Drupal/Core/Render/Renderer.php
 +++ b/core/lib/Drupal/Core/Render/Renderer.php
-@@ -15,6 +15,7 @@
- use Drupal\Core\Security\TrustedCallbackInterface;
+@@ -14,6 +14,7 @@ use Drupal\Core\Form\FormHelper;
+ use Drupal\Core\Render\Element\RenderCallbackInterface;
  use Drupal\Core\Security\DoTrustedCallbackTrait;
  use Drupal\Core\Theme\ThemeManagerInterface;
 +use Drupal\Core\Utility\Async;
  use Drupal\Core\Utility\CallableResolver;
  use Drupal\Core\Utility\FiberResumeType;
  use Symfony\Component\HttpFoundation\RequestStack;
-@@ -616,7 +617,7 @@ public function executeInRenderContext(RenderContext $context, callable $callabl
+@@ -634,7 +635,7 @@ class Renderer implements RendererInterface {
      // Set the provided context and call the callable, it will use that context.
      $this->setCurrentRenderContext($context);
  
@@ -90,7 +90,7 @@ index 29dea3d3e14e6b343cef11acc48c18ce69701da0..6389855f2aa9766eab6d9a66c2b6a418
      $fiber->start();
      $resume_type = NULL;
      while (!$fiber->isTerminated()) {
-@@ -741,9 +742,9 @@ protected function replacePlaceholders(array &$elements) {
+@@ -759,9 +760,9 @@ class Renderer implements RendererInterface {
        }
        else {
          // Get the render array for the given placeholder.
@@ -262,18 +262,18 @@ index d8c2eb4ec02924bbbd6fd15ef7b9b38348ad4509..3cb1d6d8daa0eca594a380d3a4939313
      $referenced_entity = $field_item->entity;
      $this->assertIsObject($referenced_entity);
 diff --git a/core/tests/Drupal/Tests/Core/Menu/LocalTaskManagerTest.php b/core/tests/Drupal/Tests/Core/Menu/LocalTaskManagerTest.php
-index faa32301cdb9827396a2c10ed35c6796c799f13c..8f30a0e67f92e0b1675fc3218f2349785ddba4b5 100644
+index 14fb48018afd7aa13fd65e88fbd88cb4a084d68d..3020471965cc91f9e009d5c1622feb9a79888243 100644
 --- a/core/tests/Drupal/Tests/Core/Menu/LocalTaskManagerTest.php
 +++ b/core/tests/Drupal/Tests/Core/Menu/LocalTaskManagerTest.php
-@@ -21,6 +21,7 @@
+@@ -22,6 +22,7 @@ use Drupal\Core\Menu\LocalTaskManager;
  use Drupal\Core\Routing\RouteMatchInterface;
  use Drupal\Core\Routing\RouteProviderInterface;
  use Drupal\Core\Session\AccountInterface;
 +use Drupal\Core\Utility\Async;
+ use Drupal\Core\Utility\YamlCacheCollector;
  use Drupal\Tests\UnitTestCase;
  use PHPUnit\Framework\Attributes\CoversClass;
- use PHPUnit\Framework\Attributes\Group;
-@@ -495,8 +496,8 @@ public function testGetTasksBuildWithFibers(): void {
+@@ -490,8 +491,8 @@ class LocalTaskManagerTest extends UnitTestCase {
        ->method('getRawParameters')
        ->willReturn(new InputBag());
  

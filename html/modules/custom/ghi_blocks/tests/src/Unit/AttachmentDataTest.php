@@ -12,15 +12,14 @@ use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentPrototypeQuery;
 use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentQuery;
 use Drupal\hpc_api\Query\EndpointQueryManager;
 use Drupal\hpc_api\Query\FabricQueryManager;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\Group;
-use Symfony\Component\DependencyInjection\Container;
 
 /**
  * Test the attachment data configuration item plugin.
  */
 #[Group('AttachmentData')]
-class AttachmentDataTest extends UnitTestCase {
+class AttachmentDataTest extends ContainerUnitTestBase {
 
   /**
    * Basic test for the validation.
@@ -130,7 +129,7 @@ class AttachmentDataTest extends UnitTestCase {
     $string_translation = $this->getStringTranslationStub();
     $current_user = $this->prophesize(AccountProxyInterface::class);
 
-    $container = new Container();
+    $container = $this->createContainer();
     $container->set('entity_type.manager', $entity_type_manager->reveal());
     $container->set('plugin.manager.endpoint_query_manager', $endpoint_query_manager->reveal());
     $container->set('plugin.manager.fabric_query_manager', $fabric_query_manager->reveal());

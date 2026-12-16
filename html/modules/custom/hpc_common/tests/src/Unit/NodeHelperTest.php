@@ -2,13 +2,12 @@
 
 namespace Drupal\Tests\hpc_common\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\EntityTypeRepositoryInterface;
 use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Field\FieldItemListInterface;
-use Drupal\Tests\UnitTestCase;
 use Drupal\hpc_common\Helpers\NodeHelper;
 use Drupal\node\Entity\Node;
 use Drupal\node\NodeStorageInterface;
@@ -21,7 +20,7 @@ use Prophecy\Argument;
  * Tests the node helper.
  */
 #[CoversClass(NodeHelper::class)]
-class NodeHelperTest extends UnitTestCase {
+class NodeHelperTest extends ContainerUnitTestBase {
 
   /**
    * An entity object.
@@ -80,7 +79,7 @@ class NodeHelperTest extends UnitTestCase {
     $this->entityQuery = $this->prophesize(QueryInterface::class);
 
     // Set container.
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     \Drupal::setContainer($container);
   }
 
@@ -95,7 +94,7 @@ class NodeHelperTest extends UnitTestCase {
     unset($this->nodeStorage);
     unset($this->entityQuery);
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     \Drupal::setContainer($container);
   }
 

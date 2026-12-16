@@ -2,7 +2,6 @@
 
 namespace Drupal\Tests\ghi_plans\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\ghi_base_objects\ApiObjects\Location;
 use Drupal\ghi_base_objects\Plugin\FabricQuery\LocationQuery;
@@ -231,7 +230,7 @@ abstract class ApiObjectTestBase extends ApiBaseObjectTestBase {
     // Mock renderer.
     $renderer = $this->prophesize('Drupal\Core\Render\RendererInterface');
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('plugin.manager.endpoint_query_manager', $endpoint_query_manager->reveal());
     $container->set('plugin.manager.fabric_query_manager', $fabric_query_manager->reveal());
     $container->set('entity_type.manager', $entity_type_manager->reveal());

@@ -3,7 +3,7 @@
 namespace Drupal\Tests\ghi_base_objects\Unit;
 
 use Drupal\ghi_base_objects\ApiObjects\BaseObject;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use Drupal\Tests\ghi_base_objects\Traits\BaseObjectTestTrait;
 use Drupal\Tests\hpc_api\Traits\PrivateAccessorTrait;
 use PHPUnit\Framework\Attributes\Group;
@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Base class for api object tests.
  */
 #[Group('ghi_base_objects')]
-abstract class ApiBaseObjectTestBase extends UnitTestCase {
+abstract class ApiBaseObjectTestBase extends ContainerUnitTestBase {
 
   use BaseObjectTestTrait;
   use PrivateAccessorTrait;

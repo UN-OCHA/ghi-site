@@ -2,16 +2,15 @@
 
 namespace Drupal\Tests\common_design_subtheme\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Form\FormState;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests the theme integration of the header search dropdown.
  */
 #[Group('common_design_subtheme')]
-class SearchHeaderThemeTest extends UnitTestCase {
+class SearchHeaderThemeTest extends ContainerUnitTestBase {
 
   /**
    * {@inheritdoc}
@@ -20,7 +19,7 @@ class SearchHeaderThemeTest extends UnitTestCase {
     parent::setUp();
     require_once __DIR__ . '/../../../common_design_subtheme.theme';
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('string_translation', $this->getStringTranslationStub());
     \Drupal::setContainer($container);
   }

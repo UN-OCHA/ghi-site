@@ -2,7 +2,6 @@
 
 namespace Drupal\Tests\hpc_api\Unit;
 
-use Drupal\Tests\UnitTestCase;
 use Drupal\hpc_api\Helpers\ProfileHelper;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
@@ -11,7 +10,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Tests the profile helper.
  */
 #[CoversClass(ProfileHelper::class)]
-class ProfileHelperTest extends UnitTestCase {
+class ProfileHelperTest extends ContainerUnitTestBase {
 
   /**
    * Test profileStart returns a key.

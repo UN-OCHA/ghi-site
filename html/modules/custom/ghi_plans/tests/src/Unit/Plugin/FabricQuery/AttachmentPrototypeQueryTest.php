@@ -2,7 +2,6 @@
 
 namespace Drupal\Tests\ghi_plans\Unit\Plugin\FabricQuery;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\KeyValueStore\KeyValueStoreInterface;
 use Drupal\ghi_plans\ApiObjects\Prototypes\AttachmentPrototype;
@@ -11,14 +10,14 @@ use Drupal\hpc_api\ApiObjects\Types\MetricType;
 use Drupal\hpc_api\ObjectStore;
 use Drupal\hpc_api\Query\FabricQuery;
 use Drupal\Tests\hpc_api\Traits\PrivateAccessorTrait;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests the attachment prototype Fabric query plugin.
  */
 #[Group('ghi_plans')]
-class AttachmentPrototypeQueryTest extends UnitTestCase {
+class AttachmentPrototypeQueryTest extends ContainerUnitTestBase {
 
   use PrivateAccessorTrait;
 
@@ -28,7 +27,7 @@ class AttachmentPrototypeQueryTest extends UnitTestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('string_translation', $this->getStringTranslationStub());
     \Drupal::setContainer($container);
     drupal_static_reset();

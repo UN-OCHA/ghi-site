@@ -5,11 +5,9 @@ namespace Drupal\Tests\hpc_api\Unit;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Cache\NullBackend;
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\hpc_api\ApiObjects\ApiObjectBase;
 use Drupal\hpc_api\ConfigService;
 use Drupal\hpc_api\ObjectStore;
-use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -17,7 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Test for the object store.
  */
 #[CoversClass(ObjectStore::class)]
-class ObjectStoreTest extends UnitTestCase {
+class ObjectStoreTest extends ContainerUnitTestBase {
 
   /**
    * Hold test objects.
@@ -36,7 +34,7 @@ class ObjectStoreTest extends UnitTestCase {
       ],
     ]);
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('hpc_api.config', $this->prophesize(ConfigService::class)->reveal());
     $container->set('config.factory', $config_factory);
     $container->set('datetime.time', $this->prophesize(TimeInterface::class)->reveal());

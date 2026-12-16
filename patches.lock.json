@@ -1,5 +1,5 @@
 {
-    "_hash": "5db451f078b489ab56f97e6b76d5fe115ebc34e3f9fad901599770db97d1d097",
+    "_hash": "6fafc2bc5a82697ae70749da1c01ff20a56c3f550396f5151460915790ebbf0b",
     "patches": {
         "drupal/big_pipe_sessionless": [
             {
@@ -78,7 +78,7 @@
                 "package": "drupal/core",
                 "description": "Issue #2190333: Make #group FAPI / render feature work on all form/render #types out of the box",
                 "url": "patches/core-form-groups-2190333.patch",
-                "sha256": "43f2630292c75000f4f83f4048bdefaa6e140796735a5032ea277b8451d92f04",
+                "sha256": "4f50a9ce9df092f238c7dd2d55e71547cf2a0e426922b9680983f556429532d2",
                 "depth": 2,
                 "extra": {
                     "provenance": "patches-file:composer.patches.json"
@@ -118,7 +118,7 @@
                 "package": "drupal/core",
                 "description": "Issue #3568380: Propagate OpenTelemetry context into fibers",
                 "url": "patches/core-opentelemetry-fibers-3568380.patch",
-                "sha256": "3b7ea0f523c377a8cb9f10f9d436572a57283d36aa0646678f27619e874d2834",
+                "sha256": "9a74617b9a7bd32aeeb01f9cecae72801bdf9f564700d0c7b9ad25fbf197a1bf",
                 "depth": 2,
                 "extra": {
                     "provenance": "patches-file:composer.patches.json"

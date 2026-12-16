@@ -2,20 +2,19 @@
 
 namespace Drupal\Tests\ghi_form_elements\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Form\FormState;
 use Drupal\ghi_form_elements\Element\EntitySelect;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Plugin\FabricQuery\EntityQuery;
 use Drupal\hpc_api\Query\FabricQueryManager;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 
 /**
  * Tests the entity select form element.
  *
  * @group ghi_form_elements
  */
-class EntitySelectTest extends UnitTestCase {
+class EntitySelectTest extends ContainerUnitTestBase {
 
   /**
    * {@inheritdoc}
@@ -58,7 +57,7 @@ class EntitySelectTest extends UnitTestCase {
       ->with('entity')
       ->willReturn($entity_query);
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('plugin.manager.fabric_query_manager', $query_manager);
     $container->set('string_translation', $this->getStringTranslationStub());
     \Drupal::setContainer($container);
