@@ -103,10 +103,10 @@ index bf55119..293d288 100644
 +
  }
 diff --git a/core/lib/Drupal/Core/Render/ElementInfoManager.php b/core/lib/Drupal/Core/Render/ElementInfoManager.php
-index f6eb329..ee64ccb 100644
+index 84a966886e07de72988241717556bf048c68dfa1..23eb7fa3c70b2c3cb8e57146577120642ddcdc8d 100644
 --- a/core/lib/Drupal/Core/Render/ElementInfoManager.php
 +++ b/core/lib/Drupal/Core/Render/ElementInfoManager.php
-@@ -114,6 +114,7 @@ protected function buildInfo($theme_name) {
+@@ -114,6 +114,7 @@ class ElementInfoManager extends DefaultPluginManager implements ElementInfoMana
        }
      });
      foreach ($this->getDefinitions() as $element_type => $definition) {
@@ -114,12 +114,12 @@ index f6eb329..ee64ccb 100644
        $element = $this->createInstance($element_type);
        $element_info = $element->getInfo();
  
-@@ -121,8 +122,21 @@ protected function buildInfo($theme_name) {
-       // will receive input, and assign the value callback.
+@@ -122,8 +123,21 @@ class ElementInfoManager extends DefaultPluginManager implements ElementInfoMana
+       // element's own getInfo() already declared one.
        if ($element instanceof FormElementInterface) {
          $element_info['#input'] = TRUE;
--        $element_info['#value_callback'] = [$definition['class'], 'valueCallback'];
-+        $element_info['#value_callback'] = [$class, 'valueCallback'];
+-        $element_info['#value_callback'] ??= [$definition['class'], 'valueCallback'];
++        $element_info['#value_callback'] ??= [$class, 'valueCallback'];
        }
 +      // Add the processGroup #process callback, unless already set.
 +      $process = $element_info['#process'] ?? [];
@@ -467,19 +467,19 @@ index 0000000..c1553c5
 +
 +}
 diff --git a/core/tests/Drupal/Tests/Core/Render/ElementInfoManagerTest.php b/core/tests/Drupal/Tests/Core/Render/ElementInfoManagerTest.php
-index e793e3e..37ffb76 100644
+index dd6e2ebc1c0462f0564f864977c23975d60c8c16..d71e868827105c4772b272a268902a4eea203c7d 100644
 --- a/core/tests/Drupal/Tests/Core/Render/ElementInfoManagerTest.php
 +++ b/core/tests/Drupal/Tests/Core/Render/ElementInfoManagerTest.php
-@@ -5,6 +5,8 @@
- namespace Drupal\Tests\Core\Render;
- 
+@@ -7,6 +7,8 @@ namespace Drupal\Tests\Core\Render;
+ use Drupal\Core\Cache\CacheBackendInterface;
+ use Drupal\Core\Extension\ModuleHandlerInterface;
  use Drupal\Core\Extension\ThemeHandlerInterface;
 +use Drupal\Core\Render\Element\Container;
 +use Drupal\Core\Render\Element\Textfield;
  use Drupal\Core\Render\ElementInfoManager;
  use Drupal\Core\Theme\ActiveTheme;
- use Drupal\Tests\UnitTestCase;
-@@ -73,11 +75,14 @@ protected function setUp(): void {
+ use Drupal\Core\Theme\ThemeManagerInterface;
+@@ -76,11 +78,14 @@ class ElementInfoManagerTest extends UnitTestCase {
    /**
     * Tests the getInfo() method when render element plugins are used.
     *
@@ -495,7 +495,7 @@ index e793e3e..37ffb76 100644
      $this->moduleHandler->expects($this->once())
        ->method('alter')
        ->with('element_info', $this->anything())
-@@ -86,9 +91,7 @@ public function testGetInfoElementPlugin($plugin_class, $expected_info): void {
+@@ -89,9 +94,7 @@ class ElementInfoManagerTest extends UnitTestCase {
      $plugin = $this->createMock($plugin_class);
      $plugin->expects($this->once())
        ->method('getInfo')
@@ -506,7 +506,7 @@ index e793e3e..37ffb76 100644
  
      $element_info = $this->getMockBuilder('Drupal\Core\Render\ElementInfoManager')
        ->setConstructorArgs([
-@@ -112,7 +115,7 @@ public function testGetInfoElementPlugin($plugin_class, $expected_info): void {
+@@ -115,7 +118,7 @@ class ElementInfoManagerTest extends UnitTestCase {
      $element_info->expects($this->once())
        ->method('getDefinitions')
        ->willReturn([
@@ -515,7 +515,7 @@ index e793e3e..37ffb76 100644
        ]);
  
      $this->assertEquals($expected_info, $element_info->getInfo('page'));
-@@ -127,24 +130,39 @@ public function testGetInfoElementPlugin($plugin_class, $expected_info): void {
+@@ -130,24 +133,39 @@ class ElementInfoManagerTest extends UnitTestCase {
    public static function providerTestGetInfoElementPlugin(): array {
      $data = [];
      $data[] = [
@@ -558,6 +558,33 @@ index e793e3e..37ffb76 100644
      return $data;
    }
  
+@@ -161,7 +179,7 @@ class ElementInfoManagerTest extends UnitTestCase {
+       ->with('element_info', $this->anything())
+       ->willReturnArgument(0);
+ 
+-    $plugin = $this->createMock('Drupal\Core\Render\Element\FormElementInterface');
++    $plugin = $this->createMock(Textfield::class);
+     $plugin->expects($this->once())
+       ->method('getInfo')
+       ->willReturn([
+@@ -192,7 +210,7 @@ class ElementInfoManagerTest extends UnitTestCase {
+     $element_info->expects($this->once())
+       ->method('getDefinitions')
+       ->willReturn([
+-        'page' => ['class' => 'TestElementPlugin'],
++        'page' => ['class' => Textfield::class],
+       ]);
+ 
+     $this->assertEquals([
+@@ -200,6 +218,8 @@ class ElementInfoManagerTest extends UnitTestCase {
+       '#theme' => 'page',
+       '#value_callback' => 'custom_value_callback',
+       '#input' => TRUE,
++      '#process' => [[Textfield::class, 'processGroup']],
++      '#pre_render' => [[Textfield::class, 'preRenderGroup']],
+       '#defaults_loaded' => TRUE,
+     ], $element_info->getInfo('page'));
+   }
 diff --git a/core/tests/Drupal/KernelTests/Core/Render/Element/DeprecatedElementTest.php b/core/tests/Drupal/KernelTests/Core/Render/Element/DeprecatedElementTest.php
 index 92e476a..fa17d1d 100644
 --- a/core/tests/Drupal/KernelTests/Core/Render/Element/DeprecatedElementTest.php

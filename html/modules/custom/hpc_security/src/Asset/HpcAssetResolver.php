@@ -31,9 +31,9 @@ class HpcAssetResolver implements AssetResolverInterface {
   /**
    * {@inheritdoc}
    */
-  public function getCssAssets(AttachedAssetsInterface $assets, $optimize, ?LanguageInterface $language = NULL) {
+  public function getCssAssets(AttachedAssetsInterface $assets, $optimize, ?LanguageInterface $language = NULL, bool $with_dependencies = TRUE) {
     // Don't do anything on CSS assets.
-    return $this->assetResolver->getCssAssets($assets, $optimize);
+    return $this->assetResolver->getCssAssets($assets, $optimize, $language, $with_dependencies);
   }
 
   /**
@@ -46,8 +46,8 @@ class HpcAssetResolver implements AssetResolverInterface {
   /**
    * {@inheritdoc}
    */
-  public function getJsAssets(AttachedAssetsInterface $assets, $optimize, ?LanguageInterface $language = NULL) {
-    [$js_assets_header, $js_assets_footer] = $this->assetResolver->getJsAssets($assets, $optimize);
+  public function getJsAssets(AttachedAssetsInterface $assets, $optimize, ?LanguageInterface $language = NULL, bool $with_dependencies = TRUE) {
+    [$js_assets_header, $js_assets_footer] = $this->assetResolver->getJsAssets($assets, $optimize, $language, $with_dependencies);
     if (hpc_security_sends_csp_header()) {
       if (hpc_security_can_use_nonce()) {
         $this->addNonce($js_assets_header);

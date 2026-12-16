@@ -2,11 +2,10 @@
 
 namespace Drupal\Tests\hpc_common\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Field\FieldItemListInterface;
-use Drupal\Tests\UnitTestCase;
 use Drupal\hpc_common\Helpers\TaxonomyHelper;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\TermStorageInterface;
@@ -18,7 +17,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Tests the taxonomy helper.
  */
 #[CoversClass(TaxonomyHelper::class)]
-class TaxonomyHelperTest extends UnitTestCase {
+class TaxonomyHelperTest extends ContainerUnitTestBase {
 
   /**
    * The entity storage.
@@ -72,7 +71,7 @@ class TaxonomyHelperTest extends UnitTestCase {
       ->willReturn($tree);
 
     // Set container.
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     \Drupal::setContainer($container);
   }
 
@@ -85,7 +84,7 @@ class TaxonomyHelperTest extends UnitTestCase {
     unset($this->entityTypeManager);
     unset($this->entityQuery);
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     \Drupal::setContainer($container);
   }
 

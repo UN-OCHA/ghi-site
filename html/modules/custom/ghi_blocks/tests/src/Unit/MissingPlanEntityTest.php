@@ -11,14 +11,14 @@ use Drupal\ghi_plans\ApiObjects\Partials\PlanOverviewPlan;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentQuery;
 use Drupal\Tests\hpc_api\Traits\PrivateAccessorTrait;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests rendering fallbacks when remote data has no imported plan entity.
  */
 #[Group('ghi_blocks')]
-class MissingPlanEntityTest extends UnitTestCase {
+class MissingPlanEntityTest extends ContainerUnitTestBase {
 
   use PrivateAccessorTrait;
 

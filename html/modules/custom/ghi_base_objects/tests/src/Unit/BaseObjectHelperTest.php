@@ -2,13 +2,12 @@
 
 namespace Drupal\Tests\ghi_base_objects\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\ContentEntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Field\EntityReferenceFieldItemListInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Field\FieldItemListInterface;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use Drupal\Tests\ghi_base_objects\Traits\BaseObjectTestTrait;
 use Drupal\ghi_base_objects\Entity\BaseObject;
 use Drupal\ghi_base_objects\Entity\BaseObjectInterface;
@@ -21,7 +20,7 @@ use Prophecy\Prophecy\MethodProphecy;
  * Tests the base object entity.
  */
 #[Group('ghi_base_objects')]
-class BaseObjectHelperTest extends UnitTestCase {
+class BaseObjectHelperTest extends ContainerUnitTestBase {
 
   use BaseObjectTestTrait;
 
@@ -133,7 +132,7 @@ class BaseObjectHelperTest extends UnitTestCase {
       ->with('base_object')
       ->willReturn($entity_storage);
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('entity_type.manager', $entity_type_manager);
     \Drupal::setContainer($container);
 
@@ -189,7 +188,7 @@ class BaseObjectHelperTest extends UnitTestCase {
       ->with('base_object')
       ->willReturn($entity_storage);
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('entity_type.manager', $entity_type_manager);
     \Drupal::setContainer($container);
 
