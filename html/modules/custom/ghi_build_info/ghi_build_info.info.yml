@@ -1,0 +1,9 @@
+name: GHI Build Information
+description: 'Inspect cached ActivityInfo definitions and legacy prototypes through shared metadata adapters.'
+package: GHI Development
+type: module
+core_version_requirement: ^10.3 || ^11
+lifecycle: experimental
+dependencies:
+  - ghi_plans:ghi_plans
+  - hpc_remote_data_cache:hpc_remote_data_cache

@@ -1,0 +1,23 @@
+services:
+  ghi_build_info.manager:
+    class: Drupal\ghi_build_info\BuildInfoManager
+    tags:
+      - { name: service_collector, tag: ghi_build_info.provider, call: addProvider }
+  ghi_build_info.catalog_builder:
+    class: Drupal\ghi_build_info\CatalogBuilder
+  ghi_build_info.activityinfo_compiler:
+    class: Drupal\ghi_build_info\ActivityInfo\SnapshotCompiler
+    arguments: ['@ghi_build_info.catalog_builder']
+  ghi_build_info.snapshots:
+    class: Drupal\ghi_build_info\ActivityInfo\SnapshotRepository
+    arguments: ['@cache.hpc_remote_data_cache', '@ghi_build_info.activityinfo_compiler']
+  ghi_build_info.provider.activityinfo:
+    class: Drupal\ghi_build_info\Provider\ActivityInfoProvider
+    arguments: ['@ghi_build_info.snapshots', '@ghi_build_info.activityinfo_compiler']
+    tags:
+      - { name: ghi_build_info.provider }
+  ghi_build_info.provider.legacy:
+    class: Drupal\ghi_build_info\Provider\LegacyPrototypeProvider
+    arguments: ['@plugin.manager.fabric_query_manager', '@ghi_build_info.catalog_builder']
+    tags:
+      - { name: ghi_build_info.provider }

@@ -1,0 +1,4 @@
+inspector:
+  css:
+    component:
+      css/inspector.css: {}

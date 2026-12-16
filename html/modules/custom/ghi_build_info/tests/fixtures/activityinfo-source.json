@@ -1,0 +1,48 @@
+{
+  "id": "test-database", "label": "Synthetic module", "version": "test-version", "kind": "live",
+  "dataSchemas": {
+    "3.2": {"id": "physical-plan", "fields": [{"id": "shared-field-id", "code": "AMOUNT_INN"}]},
+    "6.2": {"id": "physical-monitor", "fields": [{"id": "shared-field-id", "code": "AMOUNT_REA"}, {"id": "cumulative-id", "code": "AMOUNT_CRE"}]},
+    "7.2A": {"id": "physical-needs", "fields": [{"id": "shared-field-id", "code": "AMOUNT_INN"}]},
+    "3.2A": {"id": "physical-disag", "fields": [{"id": "shared-field-id", "code": "AMOUNT_INN"}]}
+  },
+  "referenceCodes": {"groups": [{"id": "group-month", "code": "M"}, {"id": "group-moment", "code": "EM"}]},
+  "tables": {
+    "dataForms": {"rows": [
+      {"id": "df-plan", "REFCODE": "3.2", "PROCESS.REFCODE": "PLAN", "USERLEVEL.REFCODE": "LC"},
+      {"id": "df-monitor", "REFCODE": "6.2", "PROCESS.REFCODE": "MNTR", "USERLEVEL.REFCODE": "LC"},
+      {"id": "df-needs", "REFCODE": "7.2A", "PROCESS.REFCODE": "NEED", "USERLEVEL.REFCODE": "LC"},
+      {"id": "df-disag", "REFCODE": "3.2A", "PROCESS.REFCODE": "PLAN", "USERLEVEL.REFCODE": "LC"}
+    ]},
+    "metrics": {"rows": [
+      {"id": "metric-plan", "REFCODE": "AMOUNT_INN", "CCODE": "3.2.INN", "NAME": "People in Need", "DFORM._id": "df-plan", "GLOBMETRIC.REFCODE": "INN", "DATAENTRY": "Number"},
+      {"id": "metric-reach", "REFCODE": "AMOUNT_REA", "CCODE": "6.2.REA", "NAME": "REA", "DFORM._id": "df-monitor", "GLOBMETRIC.REFCODE": "REA", "DATAENTRY": "Number"},
+      {"id": "metric-cumulative", "REFCODE": "AMOUNT_CRE", "CCODE": "6.2.CRE", "NAME": "CRE", "DFORM._id": "df-monitor", "GLOBMETRIC.REFCODE": "CRE", "DATAENTRY": "Number"},
+      {"id": "metric-needs", "REFCODE": "AMOUNT_INN", "CCODE": "7.2A.INN", "NAME": "People in Need", "DFORM._id": "df-needs", "GLOBMETRIC.REFCODE": "INN", "DATAENTRY": "Number"},
+      {"id": "metric-disag", "REFCODE": "AMOUNT_INN", "CCODE": "3.2A.INN", "NAME": "People in Need", "DFORM._id": "df-disag", "GLOBMETRIC.REFCODE": "INN", "DATAENTRY": "Number"}
+    ]},
+    "attachmentTypes": {"rows": [{"id": "atype", "REFCODE": "BF", "NAME": "Caseload", "EFORM.REFCODE": "CSL"}]},
+    "metricModels": {"rows": [{
+      "id": "mm", "REFCODE": "MODEL", "EFORM.REFCODE": "CSL",
+      "METRIC_CCODES_CALCRLV": "|3.2.INN|6.2.REA|6.2.CRE|7.2A.INN|3.2A.INN|",
+      "references": {"METRICS_OPT": [{"recordId": "metric-plan"}, {"recordId": "metric-reach"}, {"recordId": "metric-cumulative"}, {"recordId": "metric-needs"}, {"recordId": "metric-disag"}]}
+    }]},
+    "disaggregationModels": {"rows": [{"id": "dm", "REFCODE": "DM", "DISAG_CCODES_RLV": "|3.2A.AGE_SEX_DISAB|"}]},
+    "dimensions": {"rows": [{"id": "dc", "REFCODE": "DISAG_AGE_SEX_DISAB", "CCODE": "3.2A.AGE_SEX_DISAB", "DFORM._id": "df-disag", "RFORM._id": "rf"}]},
+    "referenceForms": {"rows": [{"id": "rf", "REFCODE": "AGE_SEX_DISAB"}]},
+    "periodModels": {"rows": [{
+      "id": "pm", "REFCODE": "MON", "GNUM": "2",
+      "references": {
+        "G1_DFORMS": [{"recordId": "df-monitor"}],
+        "G1_PGROUPS": [{"formId": "groups", "recordId": "group-month"}],
+        "G2_DFORMS": [{"recordId": "df-needs"}],
+        "G2_PGROUPS": [{"formId": "groups", "recordId": "group-moment"}]
+      }
+    }]},
+    "periods": {"rows": [
+      {"id": "period-month", "REFCODE": "2027-01", "GLOBPERIOD.GLOBPGROUP.REFCODE": "M", "GLOBPERIOD.GLOBPGROUP.PERIODTYPE": "Period", "GLOBPERIOD.STARTDATE": "2027-01-01", "GLOBPERIOD.ENDDATE": "2027-01-31"},
+      {"id": "period-moment", "REFCODE": "2027-01-31", "GLOBPERIOD.GLOBPGROUP.REFCODE": "EM", "GLOBPERIOD.GLOBPGROUP.PERIODTYPE": "Moment", "GLOBPERIOD.STARTDATE": null, "GLOBPERIOD.ENDDATE": "2027-01-31"}
+    ]},
+    "caseloads": {"rows": [{"id": "attachment", "ATYPE._id": "atype", "MM._id": "mm", "DM._id": "dm", "PM._id": "pm"}]}
+  }
+}

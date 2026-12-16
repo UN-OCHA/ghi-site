@@ -1,0 +1,7 @@
+ghi_build_info.inspect:
+  path: '/admin/reports/ghi-build-info'
+  defaults:
+    _form: '\Drupal\ghi_build_info\Form\BuildInfoInspectorForm'
+    _title: 'Build information'
+  requirements:
+    _permission: 'inspect build information'

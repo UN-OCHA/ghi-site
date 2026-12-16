@@ -1,0 +1,4 @@
+inspect build information:
+  title: 'Inspect build information'
+  description: 'Inspect cached source schemas and prototype adapters.'
+  restrict access: true

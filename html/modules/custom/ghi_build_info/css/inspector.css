@@ -1,0 +1,10 @@
+.ghi-build-info-inspector .build-info-summary,
+.ghi-build-info-inspector pre {
+  overflow-wrap: anywhere;
+}
+
+.ghi-build-info-inspector pre {
+  white-space: pre-wrap;
+  max-height: 36rem;
+  overflow: auto;
+}

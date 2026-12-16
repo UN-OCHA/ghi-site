@@ -1,0 +1,5 @@
+ghi_build_info.inspect:
+  title: 'Build information'
+  route_name: ghi_build_info.inspect
+  parent: system.admin_reports
+  description: 'Inspect ActivityInfo and legacy attachment definitions.'
