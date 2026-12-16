@@ -14,14 +14,14 @@ use Drupal\hpc_api\Query\FabricClient;
 use Drupal\hpc_api\Query\FabricQuery;
 use Drupal\hpc_api\ApiObjects\Types\MetricType;
 use Drupal\Tests\hpc_api\Traits\PrivateAccessorTrait;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Tests the attachment Fabric query plugin.
  */
 #[Group('ghi_plans')]
-class AttachmentQueryTest extends UnitTestCase {
+class AttachmentQueryTest extends ContainerUnitTestBase {
 
   use PrivateAccessorTrait;
 

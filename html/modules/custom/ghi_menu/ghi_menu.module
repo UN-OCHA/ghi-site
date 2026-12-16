@@ -50,6 +50,31 @@ function ghi_menu_entity_operation_alter(array &$operations, EntityInterface $en
 /**
  * Implements hook_form_FORM_ID_alter().
  */
+function ghi_menu_form_menu_edit_form_alter(array &$form, FormStateInterface $form_state) {
+  if (!empty($form['links']['links'])) {
+    $form['links']['links']['#attributes']['data-menu-branch-toggle'] = TRUE;
+    $form['#attached']['library'][] = 'ghi_menu/branch_toggle';
+  }
+}
+
+/**
+ * Implements hook_field_widget_single_element_form_alter().
+ */
+function ghi_menu_field_widget_single_element_form_alter(array &$element, FormStateInterface $form_state, array $context): void {
+  $items = $context['items'];
+  if ($items->getEntity()->getEntityTypeId() !== 'menu_link_content' || $items->getFieldDefinition()->getName() !== 'link' || ($element['uri']['#target_type'] ?? NULL) !== 'node') {
+    return;
+  }
+  // Menu URLs suggest standalone pages only. Homepage nodes are editorial
+  // containers; page_template and other entity types are already excluded by
+  // the core link widget's node target. Keep other reference fields unchanged.
+  $bundles = $element['uri']['#selection_settings']['target_bundles'] ?? array_keys(\Drupal::service('entity_type.bundle.info')->getBundleInfo('node'));
+  $element['uri']['#selection_settings']['target_bundles'] = array_values(array_diff($bundles, ['homepage']));
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter().
+ */
 function ghi_menu_form_taxonomy_overview_vocabularies_alter(&$form, FormStateInterface $form_state) {
   $current_user = \Drupal::currentUser();
   foreach (Element::children($form['vocabularies']) as $vid) {

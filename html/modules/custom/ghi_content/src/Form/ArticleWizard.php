@@ -73,6 +73,7 @@ class ArticleWizard extends ContentWizardBase {
       $step++;
     }
     $form_state->set('step', $step);
+    $form['#completed_steps'] = array_slice($steps, 0, $step);
 
     $source = $this->getSubmittedSource($form_state) ?? reset($source_options);
     $article = $this->getSubmittedArticle($form_state);
@@ -92,6 +93,7 @@ class ArticleWizard extends ContentWizardBase {
       '#type' => 'remote_article_autocomplete',
       '#title' => $this->t('Article'),
       '#remote_source' => $source ? $source->getPluginId() : NULL,
+      '#ghi_tagify_replacement' => ['confirm' => 'next'],
       '#description' => $this->t('Type the title of an article to see suggestions.'),
       '#default_value' => $article ? $article : NULL,
       '#required' => TRUE,
@@ -109,6 +111,7 @@ class ArticleWizard extends ContentWizardBase {
       '#default_value' => $article ? trim($article->getTitle()) : NULL,
       '#required' => TRUE,
       '#size' => 128,
+      '#maxlength' => $this->entityFieldManager->getFieldDefinitions('node', ArticleManager::ARTICLE_BUNDLE)['title']->getSetting('max_length'),
       '#access' => $step >= array_flip($steps)['title'],
     ];
 
@@ -133,6 +136,7 @@ class ArticleWizard extends ContentWizardBase {
         '#type' => 'button',
         '#button_type' => 'primary',
         '#value' => $this->t('Next'),
+        '#attributes' => $step === array_flip($steps)['article'] ? ['data-ghi-tagify-confirm' => 'article'] : [],
         '#ajax' => [
           'event' => 'click',
           'callback' => [static::class, 'updateAjax'],

@@ -583,7 +583,7 @@ class PlanEntityLogframe extends GHIBlockBase implements MultiStepFormBlockInter
         'entity_id' => $entity->id(),
       ], [
         'query' => [
-          'current_uri' => $this->getPageNode()?->toUrl()?->toString() ?? $this->getCurrentUri(),
+          'current_uri' => $this->getLayoutPageUri(),
         ],
       ])->toString();
     }

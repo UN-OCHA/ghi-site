@@ -2,3 +2,11 @@ mega_menu:
   version: VERSION
   js:
     js/mega-menu.js: {}
+
+branch_toggle:
+  js:
+    js/menu-branch-toggle.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - core/drupal.tabledrag

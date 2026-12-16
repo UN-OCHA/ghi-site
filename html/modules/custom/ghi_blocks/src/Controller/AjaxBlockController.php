@@ -15,6 +15,7 @@ use Drupal\Core\Cache\CacheableAjaxResponse;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Plugin\Context\EntityContext;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
@@ -134,19 +135,22 @@ class AjaxBlockController extends ControllerBase implements ContainerInjectionIn
     $build = NULL;
     $selector = '.block-' . Html::getClass($block_instance->getPluginId()) . ' > .block-content';
 
-    $node = $block_instance->getPageNode();
-    if ($node) {
-      // This is for node based pages, e.g. sections. It would not work for
-      // page manager pages.
-      $contexts = $block_instance->getContexts();
-      $contexts['layout_builder.entity'] = EntityContext::fromEntity($node);
+    $contexts = $block_instance->getContexts();
+    $layout_entity = ($contexts['layout_builder.entity'] ?? NULL)?->getContextValue();
+    if (!$layout_entity instanceof ContentEntityInterface) {
+      $layout_entity = $block_instance->getPageNode();
+    }
+    if ($layout_entity) {
+      // Rebuild the component from its layout owner. A template's source node
+      // supplies data contexts but does not contain its copied component UUIDs.
+      $contexts['layout_builder.entity'] = EntityContext::fromEntity($layout_entity);
 
       // Try to find the section component to which the block belongs. If that
       // works, we can use the SectionComponentBuildRenderArrayEvent to have the
       // content build, instead of calling ::build directly on the block plugin.
       // This will assure that all process hooks are called as for the original
       // build of the block, thus containing all admin links too.
-      $sections = $this->getEntitySections($node);
+      $sections = $this->getEntitySections($layout_entity);
       $section_component = NULL;
       foreach ($sections as $section) {
         foreach ($section->getComponents() as $component) {

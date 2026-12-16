@@ -4,14 +4,13 @@ namespace Drupal\Tests\ghi_plans\Unit;
 
 use Drupal\Component\Datetime\Time;
 use Drupal\Core\Cache\NullBackend;
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\ghi_plans\ApiObjects\Plan;
 use Drupal\ghi_plans\Plugin\FabricQuery\PlanQuery;
 use Drupal\hpc_api\ObjectStore;
 use Drupal\hpc_api\Query\FabricClient;
 use Drupal\hpc_api\Query\FabricQuery;
 use Drupal\hpc_api\Query\FabricQueryManager;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -21,7 +20,7 @@ use PHPUnit\Framework\Attributes\Group;
 #[CoversMethod(PlanQuery::class, 'getPlansById')]
 #[CoversMethod(PlanQuery::class, 'getPlansByYear')]
 #[Group('ghi_plans')]
-class PlanQueryTest extends UnitTestCase {
+class PlanQueryTest extends ContainerUnitTestBase {
 
   /**
    * The cache backend.
@@ -60,7 +59,7 @@ class PlanQueryTest extends UnitTestCase {
     $fabric_query_manager = $this->createMock(FabricQueryManager::class);
     $fabric_query_manager->method('hasDefinition')->willReturn(FALSE);
 
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('cache.default', $this->cache);
     $container->set('datetime.time', $time);
     $container->set('hpc_api.fabric_client', $this->fabricClient);

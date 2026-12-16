@@ -2,10 +2,9 @@
 
 namespace Drupal\Tests\hpc_downloads\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\hpc_downloads\DownloadMethods\Excel;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -16,14 +15,14 @@ use PHPUnit\Framework\Attributes\Group;
 #[CoversMethod(Excel::class, 'prepareExcelSheet')]
 #[CoversMethod(Excel::class, 'renderValue')]
 #[Group('hpc_downloads')]
-class ExcelTest extends UnitTestCase {
+class ExcelTest extends ContainerUnitTestBase {
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('string_translation', $this->getStringTranslationStub());
     \Drupal::setContainer($container);
   }
@@ -70,7 +69,7 @@ class ExcelTest extends UnitTestCase {
       ->with($build)
       ->willReturn(' <span>Export &amp; value</span> ');
     $renderer->expects($this->never())->method('render');
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('renderer', $renderer);
     \Drupal::setContainer($container);
 
@@ -85,7 +84,7 @@ class ExcelTest extends UnitTestCase {
   public function testPrepareExcelSheetAddsCurrencyUnitsToHeaders(): void {
     $renderer = $this->createMock(RendererInterface::class);
     $renderer->method('hasRenderContext')->willReturn(FALSE);
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('renderer', $renderer);
     \Drupal::setContainer($container);
 

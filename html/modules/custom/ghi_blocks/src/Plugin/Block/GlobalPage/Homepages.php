@@ -4,6 +4,7 @@ namespace Drupal\ghi_blocks\Plugin\Block\GlobalPage;
 
 use Drupal\Component\Plugin\Exception\ContextException;
 use Drupal\Core\Block\Attribute\Block;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
@@ -44,6 +45,15 @@ class Homepages extends GHIBlockBase implements OverrideDefaultTitleBlockInterfa
   /**
    * {@inheritdoc}
    */
+  public function getCacheTags() {
+    // Both the year options and the saved default can change independently of
+    // the currently displayed container. Include them in the content cache too.
+    return Cache::mergeTags(parent::getCacheTags(), ['node_list:homepage'], $this->getHomepageEntity()?->getCacheTags() ?? []);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function buildContent() {
     $homepage = $this->getHomepage();
     if (!$homepage) {
@@ -72,8 +82,9 @@ class Homepages extends GHIBlockBase implements OverrideDefaultTitleBlockInterfa
         '#markup' => Markup::create('<h2 class="cd-block-title">' . parent::label() . '</h2>'),
       ],
     ];
-    // Add a year switcher if available.
-    if ($year_switcher = $this->buildHomepageYearSwitcher()) {
+    // Keep the selector aligned with the displayed container, including the
+    // configured default year and the fallback if that year is unavailable.
+    if ($year_switcher = $this->buildHomepageYearSwitcher($homepage->getYear())) {
       $build['title_wrapper']['title'][] = $year_switcher;
     }
     $build[] = $this->entityTypeManager->getViewBuilder('node')->view($homepage, 'embed');
@@ -83,7 +94,7 @@ class Homepages extends GHIBlockBase implements OverrideDefaultTitleBlockInterfa
   /**
    * Get the current homepage container.
    *
-   * @return \Drupal\node\NodeInterface|null
+   * @return \Drupal\ghi_homepage\Entity\Homepage|null
    *   The homepage container node.
    */
   private function getHomepage() {

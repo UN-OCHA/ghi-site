@@ -398,6 +398,18 @@
         white-space: normal;
         overflow-wrap: anywhere;
       }
+
+      &.ghi-table--numeric-first-column {
+        th:first-child,
+        td:first-child {
+          overflow-wrap: normal;
+        }
+
+        td:first-child {
+          // Keep numeric values intact while headers can wrap between words.
+          white-space: nowrap;
+        }
+      }
     }
   }
 }

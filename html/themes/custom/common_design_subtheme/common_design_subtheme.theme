@@ -38,6 +38,11 @@ function common_design_subtheme_theme($existing, $type, $theme, $path) {
  * Implements hook_library_info_alter().
  */
 function common_design_subtheme_library_info_alter(&$libraries, $extension) {
+  if ($extension === 'common_design') {
+    // The dropdown and its dependent menu scripts use Drupal behaviors.
+    $libraries['cd-dropdown']['dependencies'][] = 'core/drupal';
+  }
+
   // Remove the cd-nodes library, see
   // https://github.com/UN-OCHA/common_design/commit/1bdb36373bf82120fead784abacbece00bc37b9b.
   unset($libraries['cd-nodes']);
@@ -229,6 +234,8 @@ function common_design_subtheme_preprocess_block(&$variables) {
     $page_node = $block_instance->getPageNode();
     $qualified_bundles = [
       'section',
+      'needs',
+      'response',
       'population',
       'financials',
       'presence',
@@ -498,7 +505,14 @@ function common_design_subtheme_preprocess_table(&$vars) {
   if (!empty($vars['distributed_columns'])) {
     $attributes['class'][] = 'ghi-table--distributed-columns';
     $column_count = (int) ($vars['header_columns'] ?? 0);
-    if ($column_count > 0) {
+    $first_header = $vars['header'][array_key_first($vars['header'])] ?? [];
+    $first_column_type = (string) ($first_header['attributes']['data-column-type'] ?? '');
+    if (in_array($first_column_type, ['number', 'amount', 'currency', 'percentage'], TRUE)) {
+      // Size numeric columns such as Year to their content and keep values
+      // intact instead of allowing the descriptor column's word breaking.
+      $attributes['class'][] = 'ghi-table--numeric-first-column';
+    }
+    elseif ($column_count > 0) {
       // Prefer a larger descriptor column. Automatic table layout distributes
       // the remaining width according to indicator labels and cell content.
       $first_column_width = $column_count == 1 ? 100 : round(200 / ($column_count + 1), 4);

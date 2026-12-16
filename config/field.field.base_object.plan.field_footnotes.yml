@@ -21,7 +21,9 @@ settings:
   available_properties:
     in_need: in_need
     target: target
+    prioritized_target: prioritized_target
     estimated_reach: estimated_reach
     requirements: requirements
+    prioritized_requirements: prioritized_requirements
     funding: funding
 field_type: ghi_footnotes

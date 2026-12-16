@@ -1,0 +1,7 @@
+ghi_form_elements_test.tagify:
+  path: '/ghi-form-elements-test/tagify'
+  defaults:
+    _form: '\Drupal\ghi_form_elements_test\Form\TagifyTestForm'
+    _title: 'Autocomplete interaction test'
+  requirements:
+    _access: 'TRUE'

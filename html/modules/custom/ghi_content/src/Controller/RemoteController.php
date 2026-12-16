@@ -5,9 +5,12 @@ namespace Drupal\ghi_content\Controller;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Link;
 use Drupal\ghi_content\RemoteContent\RemoteArticleInterface;
+use Drupal\ghi_content\RemoteContent\RemoteContentInterface;
 use Drupal\ghi_content\RemoteContent\RemoteDocumentInterface;
 use Drupal\ghi_content\RemoteSource\RemoteSourceInterface;
 use Drupal\ghi_content\RemoteSource\RemoteSourceManager;
+use Drupal\ghi_form_elements\Helpers\AutocompleteSuggestion;
+use Drupal\ghi_form_elements\Helpers\TagifyIntegration;
 use GuzzleHttp\Exception\ClientException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -42,7 +45,7 @@ class RemoteController extends ControllerBase {
   }
 
   /**
-   * Handler for fetching plans using autocomplete.
+   * Builds article autocomplete suggestions.
    */
   public function autocompleteArticle(RemoteSourceInterface $remote_source, Request $request) {
 
@@ -61,10 +64,7 @@ class RemoteController extends ControllerBase {
 
     if (!empty($articles)) {
       $matches = array_map(function (RemoteArticleInterface $article) {
-        return [
-          'value' => $article->getTitle() . ' (' . $article->getId() . ')',
-          'label' => $article->getTitle(),
-        ];
+        return $this->buildAutocompleteMatch($article);
       }, $articles);
     }
     return new JsonResponse($matches);
@@ -72,7 +72,7 @@ class RemoteController extends ControllerBase {
   }
 
   /**
-   * Handler for fetching plans using autocomplete.
+   * Builds document autocomplete suggestions.
    */
   public function autocompleteDocument(RemoteSourceInterface $remote_source, Request $request) {
 
@@ -90,14 +90,30 @@ class RemoteController extends ControllerBase {
     }
     if (!empty($documents)) {
       $matches = array_map(function (RemoteDocumentInterface $document) {
-        return [
-          'value' => $document->getTitle() . ' (' . $document->getId() . ')',
-          'label' => $document->getTitle(),
-        ];
+        return $this->buildAutocompleteMatch($document);
       }, $documents);
     }
     return new JsonResponse($matches);
 
+  }
+
+  /**
+   * Builds a suggestion with display-only tags and a title/ID reference value.
+   *
+   * @param \Drupal\ghi_content\RemoteContent\RemoteContentInterface $content
+   *   The remote content to select.
+   *
+   * @return array
+   *   The escaped suggestion label and reference value.
+   */
+  private function buildAutocompleteMatch(RemoteContentInterface $content): array {
+    $title = $content->getTitle();
+    $tags = array_unique(array_merge($content->getContentSpaceTags() ?? [], $content->getContentTags() ?? []));
+    return [
+      'value' => $title . ' (' . $content->getId() . ')',
+      'tagify' => TagifyIntegration::remoteItem($content),
+      'label' => (string) AutocompleteSuggestion::label($title, $tags ? [$this->t('Tags: @tags', ['@tags' => implode(', ', $tags)])] : []),
+    ];
   }
 
   /**

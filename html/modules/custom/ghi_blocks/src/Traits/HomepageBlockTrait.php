@@ -4,7 +4,6 @@ namespace Drupal\ghi_blocks\Traits;
 
 use Drupal\Core\Link;
 use Drupal\Core\Url;
-use Drupal\ghi_homepage\Entity\Homepage;
 use Drupal\node\NodeInterface;
 
 /**
@@ -72,23 +71,17 @@ trait HomepageBlockTrait {
   /**
    * Build a homepage year switcher element.
    *
+   * @param int $current_year
+   *   The year of the displayed homepage container.
+   *
    * @return array
    *   The render array for the year switcher.
    */
-  protected function buildHomepageYearSwitcher() {
+  protected function buildHomepageYearSwitcher($current_year) {
     if (!$this->needsHomepageSwitcher()) {
       return NULL;
     }
     $years = $this->getAvailableYears();
-    $node = $this->getPageNode();
-    $current_year = NULL;
-    if ($node && $node instanceof Homepage) {
-      $current_year = $node->getYear();
-    }
-    else {
-      $current_year = $this->getPageArgument('year');
-    }
-    $current_year = $current_year ?: reset($years);
 
     $options = [];
     foreach ($years as $year) {

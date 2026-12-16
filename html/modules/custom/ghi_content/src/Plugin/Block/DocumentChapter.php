@@ -14,6 +14,7 @@ use Drupal\ghi_content\RemoteContent\RemoteChapterInterface;
 use Drupal\ghi_content\RemoteContent\RemoteContentInterface;
 use Drupal\ghi_content\RemoteContent\RemoteContentItemBaseInterface;
 use Drupal\ghi_content\RemoteContent\RemoteDocumentInterface;
+use Drupal\ghi_form_elements\Helpers\FormElementHelper;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
 
 /**
@@ -228,6 +229,9 @@ class DocumentChapter extends ContentBlockBase implements MultiStepFormBlockInte
       '#type' => 'remote_document',
       '#default_value' => $this->getDocument(),
       '#required' => TRUE,
+      '#ghi_tagify_replacement' => ['confirm' => 'select'],
+      '#ghi_remote_selection_reset' => ['chapter', 'chapter_id'],
+      '#element_validate' => [[ContentBlockBase::class, 'validateRemoteSelection']],
     ];
 
     $form['select_document'] = [
@@ -242,6 +246,9 @@ class DocumentChapter extends ContentBlockBase implements MultiStepFormBlockInte
         'parents' => ['settings', 'container'],
       ],
       '#next_step' => 'chapter',
+      '#attributes' => [
+        'data-ghi-tagify-confirm' => FormElementHelper::getStateSelector($form, ['document', 'document_id']),
+      ],
     ];
 
     return $form;

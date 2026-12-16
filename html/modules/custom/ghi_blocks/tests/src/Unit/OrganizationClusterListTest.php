@@ -8,7 +8,7 @@ use Drupal\ghi_plans\ApiObjects\Partials\PlanProjectCluster;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Plugin\FabricQuery\ProjectQuery;
 use Drupal\hpc_api\Plugin\FabricQuery\IconQuery;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -17,7 +17,7 @@ use PHPUnit\Framework\Attributes\Group;
  */
 #[CoversMethod(OrganizationClusterList::class, 'getRenderArray')]
 #[Group('ghi_blocks')]
-class OrganizationClusterListTest extends UnitTestCase {
+class OrganizationClusterListTest extends ContainerUnitTestBase {
 
   /**
    * Tests icon output references the imported SVG file.

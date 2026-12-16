@@ -2,6 +2,7 @@
 
 namespace Drupal\Tests\common_design_subtheme\Unit;
 
+use Drupal\Core\Template\Attribute;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -39,11 +40,18 @@ class TableThemeTest extends UnitTestCase {
     $variables = $this->tableVariables([
       'distributed_columns' => TRUE,
       'header_columns' => $column_count,
+      'header' => [
+        'name' => [
+          'content' => 'Cluster',
+          'attributes' => new Attribute(['data-column-type' => 'string']),
+        ],
+      ],
     ]);
 
     \common_design_subtheme_preprocess_table($variables);
 
     $this->assertContains('ghi-table--distributed-columns', $variables['attributes']['class']);
+    $this->assertNotContains('ghi-table--numeric-first-column', $variables['attributes']['class']);
     $this->assertSame([
       '--ghi-table-first-column-width: ' . $expected_width . ';',
     ], $variables['attributes']['style']);
@@ -58,6 +66,41 @@ class TableThemeTest extends UnitTestCase {
     \common_design_subtheme_preprocess_table($variables);
 
     $this->assertNotContains('ghi-table--distributed-columns', $variables['attributes']['class']);
+    $this->assertArrayNotHasKey('style', $variables['attributes']);
+  }
+
+  /**
+   * Provides numeric column types that should size according to their content.
+   */
+  public static function numericColumnTypes(): array {
+    return [
+      'year' => ['number'],
+      'people' => ['amount'],
+      'requirements' => ['currency'],
+      'coverage' => ['percentage'],
+    ];
+  }
+
+  /**
+   * Keeps a numeric first column from taking space reserved for descriptions.
+   */
+  #[DataProvider('numericColumnTypes')]
+  public function testNumericFirstColumnUsesContentWidth(string $column_type): void {
+    $variables = $this->tableVariables([
+      'distributed_columns' => TRUE,
+      'header_columns' => 7,
+      'header' => [
+        'numeric' => [
+          'content' => 'Value',
+          'attributes' => new Attribute(['data-column-type' => $column_type]),
+        ],
+      ],
+    ]);
+
+    \common_design_subtheme_preprocess_table($variables);
+
+    $this->assertContains('ghi-table--distributed-columns', $variables['attributes']['class']);
+    $this->assertContains('ghi-table--numeric-first-column', $variables['attributes']['class']);
     $this->assertArrayNotHasKey('style', $variables['attributes']);
   }
 

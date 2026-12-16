@@ -2,6 +2,7 @@
 
 namespace Drupal\Tests\ghi_blocks\Kernel\Plan;
 
+use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\Form\FormState;
 use Drupal\field\Entity\FieldConfig;
@@ -118,18 +119,22 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
     $this->config('system.theme')->set('default', 'stark')->save();
     $plugin = $this->getBlockPlugin();
     $plan = $plugin->getContextValue('plan');
-    $plan->set('field_footnotes', [
+    $footnotes = [
       ['property' => 'in_need', 'footnote' => 'PiN <note> & context'],
       ['property' => 'target', 'footnote' => 'Target footnote'],
+      ['property' => 'prioritized_target', 'footnote' => 'Prioritized target footnote'],
       ['property' => 'estimated_reach', 'footnote' => 'Expected reach footnote'],
       ['property' => 'requirements', 'footnote' => 'Requirements footnote'],
+      ['property' => 'prioritized_requirements', 'footnote' => 'Prioritized requirements footnote'],
       ['property' => 'funding', 'footnote' => 'Funding footnote'],
-    ]);
+    ];
     $metrics = [
       'in_need' => 'PiN <note> & context',
       'target' => 'Target footnote',
+      'prioritized_target' => 'Prioritized target footnote',
       'expected_reach' => 'Expected reach footnote',
       'requirements' => 'Requirements footnote',
+      'prioritized_requirements' => 'Prioritized requirements footnote',
       'funding' => 'Funding footnote',
     ];
     $values = array_fill_keys(array_keys($metrics), 125000);
@@ -137,6 +142,7 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
     // Zero is a supplied value and must retain its footnote.
     $values['expected_reach'] = 0;
     foreach ([Plan::DATA_SOURCE_PLAN, Plan::DATA_SOURCE_GHO] as $source) {
+      $plan->set('field_footnotes', $footnotes);
       $this->setPlanMetricValues($values, $source);
       foreach ($metrics as $metric => $text) {
         foreach (['auto', 'raw'] as $formatting) {
@@ -154,7 +160,8 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
             $this->assertSame((string) $values[$metric], $build['content']['#plain_text']);
           }
           else {
-            $this->assertSame($values[$metric], $build['content'][in_array($metric, ['requirements', 'funding']) ? '#value' : '#amount']);
+            $value_key = in_array($metric, ['requirements', 'prioritized_requirements', 'funding']) ? '#value' : '#amount';
+            $this->assertSame($values[$metric], $build['content'][$value_key]);
           }
           $markup = (string) $this->container->get('renderer')->renderInIsolation($build);
           $this->assertStringContainsString('data-tippy-content=', $markup);
@@ -164,8 +171,12 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
         }
       }
 
-      // Do not borrow a standard target footnote for a prioritized metric.
-      foreach (['prioritized_target', 'latest_reach'] as $metric) {
+      // Prioritized figures must not borrow the standard figures' footnotes.
+      $plan->set('field_footnotes', [
+        ['property' => 'target', 'footnote' => 'Target footnote'],
+        ['property' => 'requirements', 'footnote' => 'Requirements footnote'],
+      ]);
+      foreach (['prioritized_target', 'prioritized_requirements', 'latest_reach'] as $metric) {
         $item = $plugin->getItemTypePluginForColumn([
           'item_type' => 'plan_metric_data',
           'config' => ['metric' => $metric],
@@ -175,11 +186,62 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
     }
 
     $plan->set('field_footnotes', []);
-    $item = $plugin->getItemTypePluginForColumn([
-      'item_type' => 'plan_metric_data',
-      'config' => ['metric' => 'in_need'],
+    foreach (array_keys($metrics) as $metric) {
+      $item = $plugin->getItemTypePluginForColumn([
+        'item_type' => 'plan_metric_data',
+        'config' => ['metric' => $metric],
+      ]);
+      $this->assertArrayNotHasKey('tooltips', $item->getRenderArray());
+    }
+  }
+
+  /**
+   * Tests new footnote inputs preserve existing property assignments on save.
+   */
+  public function testPlanFootnoteWidget(): void {
+    $this->installPlanFootnotesField();
+    $notes = [
+      'in_need' => 'PiN footnote',
+      'target' => 'Target footnote',
+      'estimated_reach' => 'Expected reach footnote',
+      'requirements' => 'Requirements footnote',
+      'funding' => 'Funding footnote',
+    ];
+    $plan = $this->createPlanBaseObject();
+    foreach ($notes as $property => $text) {
+      $plan->get('field_footnotes')->appendItem(['property' => $property, 'footnote' => $text]);
+    }
+    $plan->save();
+    $items = $plan->get('field_footnotes');
+    $widget = $this->container->get('plugin.manager.field.widget')->getInstance([
+      'field_definition' => $items->getFieldDefinition(),
+      'configuration' => ['type' => 'ghi_footnotes'],
     ]);
-    $this->assertArrayNotHasKey('tooltips', $item->getRenderArray());
+    $form = ['#parents' => []];
+    $form_state = new FormState();
+    $element = $widget->form($items, $form, $form_state);
+    $labels = [
+      'prioritized_target' => 'Prioritized target',
+      'prioritized_requirements' => 'Prioritized requirements',
+    ];
+    $submitted = [];
+    foreach ($element['widget']['#rows'] as $row) {
+      $property = $row['property']['data']['#value'];
+      $this->assertSame($notes[$property] ?? '', $row['footnote']['data']['#value']);
+      if (isset($labels[$property])) {
+        $this->assertSame($labels[$property], $row['property_label']['data']['#markup']);
+        $notes[$property] = $labels[$property] . ' footnote';
+      }
+      $submitted[] = ['property' => $property, 'footnote' => $notes[$property]];
+    }
+    $this->assertCount(7, $submitted);
+    $form_state->setValue('field_footnotes', $submitted);
+    $widget->extractFormValues($items, $form, $form_state);
+    $plan->save();
+    $storage = $this->container->get('entity_type.manager')->getStorage('base_object');
+    $storage->resetCache([$plan->id()]);
+    $saved_notes = $storage->load($plan->id())->get('field_footnotes')->getValue();
+    $this->assertEquals($notes, array_column($saved_notes, 'footnote', 'property'));
   }
 
   /**
@@ -629,6 +691,7 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
    * Replaces the base fixture's placeholder with the actual footnotes field.
    */
   private function installPlanFootnotesField(): void {
+    $config = (new FileStorage($this->root . '/../config'))->read('field.field.base_object.plan.field_footnotes');
     FieldStorageConfig::loadByName('base_object', 'field_footnotes')->delete();
     $storage = FieldStorageConfig::create([
       'entity_type' => 'base_object',
@@ -641,7 +704,7 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
       'field_storage' => $storage,
       'bundle' => 'plan',
       'label' => 'Footnotes',
-      'settings' => ['available_properties' => ['in_need', 'target', 'estimated_reach', 'requirements', 'funding']],
+      'settings' => $config['settings'],
     ])->save();
   }
 

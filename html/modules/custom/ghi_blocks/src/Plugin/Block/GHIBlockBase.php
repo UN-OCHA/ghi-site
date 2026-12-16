@@ -395,6 +395,23 @@ abstract class GHIBlockBase extends HPCBlockBase implements TrustedCallbackInter
   }
 
   /**
+   * Get the URI of the saved layout that owns this block.
+   *
+   * Templates have different component UUIDs from their source node, so lazy
+   * callbacks must use the layout owner while retaining the node data context.
+   *
+   * @return string
+   *   The layout owner's URI, falling back to the current page URI.
+   */
+  protected function getLayoutPageUri(): string {
+    $layout_entity = ($this->getContexts()['layout_builder.entity'] ?? NULL)?->getContextValue();
+    if (!$layout_entity instanceof ContentEntityInterface) {
+      $layout_entity = $this->getPageNode();
+    }
+    return $layout_entity?->toUrl()?->toString() ?? $this->getCurrentUri();
+  }
+
+  /**
    * Whether the block can show its title before lazy content is built.
    *
    * This must only be enabled for blocks whose isEmpty() result is known to
@@ -490,7 +507,7 @@ abstract class GHIBlockBase extends HPCBlockBase implements TrustedCallbackInter
           [
             $this->getPluginId(),
             $this->getUuid(),
-            $this->getPageNode()?->toUrl()?->toString() ?? $this->getCurrentUri(),
+            $this->getLayoutPageUri(),
           ],
         ],
         '#create_placeholder' => TRUE,
@@ -582,8 +599,25 @@ abstract class GHIBlockBase extends HPCBlockBase implements TrustedCallbackInter
         $this->cache($cache_key, $build_content, FALSE, NULL, $cache_tags);
       }
     }
+    // Some plugins return NULL instead of a render array. Handle that and []
+    // before inspecting render properties or calling Element::isEmpty().
     if (!$build_content) {
       return [];
+    }
+
+    // Set the cache properties, merge in anything that the builder might have
+    // set.
+    $build['#cache'] = [
+      'contexts' => Cache::mergeContexts($this->getCacheContexts(), $build_content['#cache']['contexts'] ?? []),
+      'tags' => Cache::mergeTags($this->getCacheTags(), $this->collectRenderArrayCacheTags($build_content)),
+      'max-age' => $this->isPreview() ? 0 : Cache::mergeMaxAges($this->getCacheMaxAge(), $build_content['#cache']['max-age'] ?? Cache::PERMANENT),
+    ];
+
+    // A cache-only array passes the check above but has nothing to display.
+    // Return its cache dependencies so Layout Builder omits the whole block
+    // and can display it again after relevant data changes.
+    if (Element::isEmpty($build_content)) {
+      return ['#cache' => $build['#cache']];
     }
 
     $this->applyFrontendTableConfiguration($build_content);
@@ -614,13 +648,6 @@ abstract class GHIBlockBase extends HPCBlockBase implements TrustedCallbackInter
       $build['#theme_wrappers']['container']['#attributes'] = NestedArray::mergeDeep($build['#theme_wrappers']['container']['#attributes'], $build_content['#wrapper_attributes']);
     }
 
-    // Set the cache properties, merge in anything that the builder might have
-    // set.
-    $build['#cache'] = [
-      'contexts' => Cache::mergeContexts($this->getCacheContexts(), $build_content['#cache']['contexts'] ?? []),
-      'tags' => Cache::mergeTags($this->getCacheTags(), $this->collectRenderArrayCacheTags($build_content)),
-      'max-age' => $this->isPreview() ? 0 : Cache::mergeMaxAges($this->getCacheMaxAge(), $build_content['#cache']['max-age'] ?? Cache::PERMANENT),
-    ];
     return $build;
   }
 

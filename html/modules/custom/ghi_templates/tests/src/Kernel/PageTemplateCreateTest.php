@@ -2,6 +2,7 @@
 
 namespace Drupal\Tests\ghi_templates\Kernel;
 
+use Drupal\Core\Access\AccessManagerInterface;
 use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Plugin\Context\Context;
 use Drupal\Core\Plugin\Context\ContextDefinition;
@@ -11,17 +12,26 @@ use Drupal\Tests\field\Traits\EntityReferenceFieldCreationTrait;
 use Drupal\Tests\ghi_base_objects\Traits\FieldTestTrait;
 use Drupal\Tests\ghi_sections\Traits\SectionTestTrait;
 use Drupal\Tests\ghi_subpages\Traits\SubpageTestTrait;
+use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\ghi_base_objects\Entity\BaseObject;
 use Drupal\ghi_blocks\Access\BlockPlacementAccess;
+use Drupal\ghi_blocks\Controller\AjaxBlockController;
 use Drupal\ghi_blocks\LayoutBuilder\AllowedBlockDefinitions;
 use Drupal\ghi_sections\Entity\SectionNodeInterface;
 use Drupal\ghi_subpages\Entity\SubpageNodeInterface;
 use Drupal\ghi_subpages\SubpageManager;
 use Drupal\ghi_templates\Entity\PageTemplate;
+use Drupal\hpc_common\EventSubscriber\BlockComponentRenderArray;
+use Drupal\hpc_common\Helpers\BlockHelper;
+use Drupal\layout_builder\Event\SectionComponentBuildRenderArrayEvent;
 use Drupal\layout_builder\Plugin\SectionStorage\OverridesSectionStorage;
 use Drupal\layout_builder\Section;
 use Drupal\layout_builder\SectionComponent;
+use Drupal\node\Entity\Node;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Route;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Tests the creation and validation of page template entities.
@@ -33,6 +43,7 @@ class PageTemplateCreateTest extends KernelTestBase {
   use EntityReferenceFieldCreationTrait;
   use SectionTestTrait;
   use SubpageTestTrait;
+  use UserCreationTrait;
 
   /**
    * Modules to enable.
@@ -123,6 +134,103 @@ class PageTemplateCreateTest extends KernelTestBase {
     ]);
     $violations = $page_template->validate();
     $this->assertEquals(1, $violations->count());
+  }
+
+  /**
+   * Tests source searches combine titles, operation names and plan years.
+   */
+  public function testTemplateSourceSearch(): void {
+    $this->setUpCurrentUser([], ['access content']);
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Nigeria HNRP', 'field_year' => 2027]);
+    $section = $this->createSection(['title' => 'Operation overview', 'field_base_object' => $plan, 'status' => 1]);
+    $sources = [$section];
+    $subpage_manager = $this->container->get('ghi_subpages.manager');
+    foreach (['needs', 'response', 'progress'] as $bundle) {
+      $source = $subpage_manager->loadStandardSubpage($section, $bundle);
+      $source->setPublished()->save();
+      $sources[] = $source;
+    }
+    $other_plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Nigeria HNRP', 'field_year' => 2026]);
+    $other_section = $this->createSection([
+      'title' => 'Earlier operation',
+      'field_base_object' => $other_plan,
+      'status' => 1,
+    ]);
+    $subpage_manager->loadStandardSubpage($other_section, 'progress')->setPublished()->save();
+
+    $export = (new FileStorage(dirname(DRUPAL_ROOT) . '/config'))->read('field.field.page_template.page_template.field_entity_reference');
+    $field = $this->entityTypeManager->getStorage('field_config')->load('page_template.page_template.field_entity_reference');
+    $field->setSettings($export['settings'])->save();
+    $handler = $this->container->get('plugin.manager.entity_reference_selection')->getSelectionHandler($field);
+    foreach ($sources as $source) {
+      $matches = $handler->getReferenceableEntities('Nigeria 2027 ' . $source->getTitle(), 'CONTAINS', 100);
+      $this->assertEquals([$source->id()], array_keys($matches[$source->bundle()]));
+    }
+    $this->assertSame([], $handler->getReferenceableEntities('Nigeria 2028 Progress'));
+    $this->assertEquals([$sources[3]->id()], array_keys($handler->getReferenceableEntities('2027 operation Progress')['progress']));
+    $this->assertCount(2, $handler->getReferenceableEntities('Progress')['progress']);
+    // Whitespace and word order do not change a combined search.
+    $this->assertEquals([$sources[3]->id()], array_keys($handler->getReferenceableEntities(' Progress  2027 Nigeria ')['progress']));
+
+    // Other allowed page types still match by title without a parent or plan.
+    $this->createContentType(['type' => 'article', 'name' => 'Article']);
+    $article = Node::create(['type' => 'article', 'title' => 'Independent source', 'status' => 1]);
+    $article->save();
+    $this->assertEquals([$article->id()], array_keys($handler->getReferenceableEntities('Independent source')['article']));
+    $this->assertEquals([$article->id()], array_values($handler->validateReferenceableEntities([$article->id()])));
+
+    $sources[3]->setUnpublished()->save();
+    $this->assertSame([], $handler->getReferenceableEntities('Nigeria 2027 Progress'));
+    $this->assertSame([], $handler->validateReferenceableEntities([$sources[3]->id()]));
+
+    // The new handler must not replace normal node selection elsewhere.
+    $manager = $this->container->get('plugin.manager.entity_reference_selection');
+    $default = $manager->getInstance(['target_type' => 'node', 'handler' => 'default']);
+    $this->assertSame('default:node', $default->getPluginId());
+    $this->assertSame([], $default->getReferenceableEntities('Nigeria 2027 Response'));
+  }
+
+  /**
+   * Tests source searches retain configured bundle restrictions.
+   */
+  public function testTemplateSourceSearchBundles(): void {
+    $this->setUpCurrentUser([], ['access content']);
+    $section = $this->createSection(['title' => 'Matching source', 'status' => 1]);
+    $manager = $this->container->get('plugin.manager.entity_reference_selection');
+    $handler = $manager->getInstance([
+      'target_type' => 'node',
+      'handler' => 'ghi_template_source:node',
+      'target_bundles' => ['progress' => 'progress'],
+    ]);
+    $this->assertSame([], $handler->getReferenceableEntities('Matching source'));
+    $this->assertSame([], $handler->validateReferenceableEntities([$section->id()]));
+  }
+
+  /**
+   * Orphaned sources cannot be selected, but existing origins remain valid.
+   */
+  public function testOrphanedTemplateSources(): void {
+    $this->setUpCurrentUser([], ['access content']);
+    $this->createField('node', 'section', 'boolean', 'field_orphaned', 'Orphaned');
+    $source = $this->createSection(['title' => 'Nigeria source', 'status' => 1, 'field_orphaned' => 0]);
+    $without_flag = $this->createSection(['title' => 'Nigeria empty flag', 'status' => 1]);
+    $template = PageTemplate::create(['title' => 'Existing origin', 'field_entity_reference' => $source]);
+    $template->save();
+    $source->set('field_orphaned', 1)->save();
+    $field = $this->entityTypeManager->getStorage('field_config')->load('page_template.page_template.field_entity_reference');
+    $field->setSetting('handler', 'ghi_template_source:node')->save();
+    $manager = $this->container->get('plugin.manager.entity_reference_selection');
+    $new = $manager->getSelectionHandler($field);
+    $this->assertSame([], $new->getReferenceableEntities('Nigeria source', 'CONTAINS', 1));
+    $this->assertSame([], $new->validateReferenceableEntities([$source->id()]));
+    $this->assertEquals([$without_flag->id()], array_keys($new->getReferenceableEntities('Nigeria', 'CONTAINS', 1)['section']));
+    $existing = $manager->getSelectionHandler($field, $template);
+    $this->assertEquals([$source->id()], array_values($existing->validateReferenceableEntities([$source->id()])));
+    $this->assertSame([], $existing->getReferenceableEntities('Nigeria source'));
+    // The exception must use the saved origin, never an edited entity value.
+    $other = $this->createSection(['title' => 'Another orphan', 'status' => 1, 'field_orphaned' => 1]);
+    $template->set('field_entity_reference', $other);
+    $this->assertSame([], $existing->validateReferenceableEntities([$other->id()]));
   }
 
   /**
@@ -370,6 +478,92 @@ class PageTemplateCreateTest extends KernelTestBase {
     $this->assertSame($source->id(), $plugin->getContextValue('entity')->id());
     $this->assertSame('Source field value', $plugin->getContextValue('entity')->label());
     $this->assertSame('layout_builder.entity', $source_component->get('configuration')['context_mapping']['entity']);
+  }
+
+  /**
+   * Tests lazy rendering uses copied components and retains source contexts.
+   */
+  public function testLazyTemplateBlock(): void {
+    $this->enableModules(['file', 'hpc_common', 'hpc_downloads', 'ghi_plans', 'ghi_form_elements', 'ghi_blocks']);
+    $this->installEntitySchema('file');
+    $this->config('ghi_blocks.block_settings')->set('lazy_load', TRUE)->save();
+    $source = $this->createSection();
+    $plan = $source->getBaseObject();
+    $configuration = [
+      'id' => 'plan_headline_figures',
+      'context_mapping' => ['node' => 'node', 'plan' => $plan->getUniqueIdentifier()],
+      'hpc' => [
+        'key_figures' => [
+          'items' => [
+            ['id' => 1, 'item_type' => 'item_group', 'config' => ['label' => 'Figures']],
+            [
+              'id' => 2,
+              'pid' => 1,
+              'item_type' => 'label_value',
+              'config' => ['label' => 'People in need', 'value' => 100],
+            ],
+          ],
+        ],
+      ],
+    ];
+    $component = new SectionComponent($this->container->get('uuid')->generate(), 'content', $configuration);
+    $source->get(OverridesSectionStorage::FIELD_NAME)->setValue([new Section('layout_onecol', [], [$component])]);
+    $source->save();
+    $template = PageTemplate::create([
+      'title' => 'Template with lazy figures',
+      'field_entity_reference' => ['target_id' => $source->id()],
+    ]);
+    $template->save();
+    $this->container->get('router.builder')->rebuild();
+
+    $copied = array_values($template->get(OverridesSectionStorage::FIELD_NAME)->getSections()[0]->getComponents())[0];
+    $this->assertNotSame($component->getUuid(), $copied->getUuid());
+    $contexts = ['layout_builder.entity' => EntityContext::fromEntity($template)];
+    ghi_templates_layout_builder_view_context_alter($contexts);
+    $event = new SectionComponentBuildRenderArrayEvent($copied, $contexts);
+    (new BlockComponentRenderArray())->onBuildRender($event);
+    $plugin = $event->getPlugin();
+    $build = $plugin->build();
+    [$callback, $arguments] = $build['content']['#lazy_builder'];
+    $this->assertSame($template->toUrl()->toString(), $arguments[2]);
+
+    $access_manager = $this->createMock(AccessManagerInterface::class);
+    $access_manager->method('checkRequest')->willReturnOnConsecutiveCalls(TRUE, TRUE, TRUE, FALSE);
+    $this->container->set('access_manager', $access_manager);
+    $restored = BlockHelper::getBlockInstance($arguments[2], $arguments[0], $arguments[1]);
+    $this->assertNotNull($restored);
+    $this->assertSame($source->id(), $restored->getContextValue('node')->id());
+    $this->assertSame($plan->id(), $restored->getContextValue('plan')->id());
+    $content = $callback(...$arguments);
+    $this->assertSame(100, $content[0]['#tabs'][0]['items']['#items'][0]['#wrapper_attributes']['data-raw-value']);
+
+    // A switcher must rebuild the copied component rather than falling back
+    // to the source node's layout and a selector shared by all block instances.
+    $dispatcher = $this->createMock(EventDispatcherInterface::class);
+    $dispatcher->expects($this->once())->method('dispatch')->willReturnCallback(function (SectionComponentBuildRenderArrayEvent $event) use ($copied) {
+      $this->assertSame($copied->getUuid(), $event->getComponent()->getUuid());
+      $event->setBuild(['#markup' => 'Updated template component']);
+      return $event;
+    });
+    $this->container->set('event_dispatcher', $dispatcher);
+    $request_stack = $this->container->get('request_stack');
+    $request = Request::create('/load-block', 'GET', [
+      'current_uri' => $arguments[2],
+      '_wrapper_format' => 'drupal_ajax',
+    ]);
+    $request->attributes->set('_route', 'ghi_blocks.load_block');
+    $request->attributes->set('_route_object', new Route('/load-block'));
+    $request_stack->push($request);
+    try {
+      $response = AjaxBlockController::create($this->container)->loadBlock($arguments[0], $arguments[1]);
+    }
+    finally {
+      $request_stack->pop();
+    }
+    $command = $response->getCommands()[0];
+    $this->assertSame('.ghi-block-' . $copied->getUuid(), $command['selector']);
+    $this->assertSame('Updated template component', (string) $command['data']);
+    $this->assertNull(BlockHelper::getBlockInstance($arguments[2], $arguments[0], $arguments[1]));
   }
 
   /**

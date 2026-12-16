@@ -2,8 +2,16 @@
 
 namespace Drupal\Tests\ghi_blocks\Kernel\Plan;
 
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Config\FileStorage;
+use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Plugin\Context\EntityContext;
+use Drupal\Core\Url;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\ghi_blocks\Interfaces\OverrideDefaultTitleBlockInterface;
 use Drupal\ghi_blocks\Plugin\Block\Plan\PlanCaseloadTrendsTable;
 use Drupal\ghi_plans\Entity\Plan;
@@ -228,6 +236,74 @@ class PlanCaseloadTrendsTableTest extends PlanBlockKernelTestBase {
   }
 
   /**
+   * Tests each plan's footnotes are included in table cells and Excel exports.
+   */
+  public function testPlanFootnotes(): void {
+    FieldStorageConfig::loadByName('base_object', 'field_footnotes')->delete();
+    $storage = FieldStorageConfig::create([
+      'entity_type' => 'base_object',
+      'field_name' => 'field_footnotes',
+      'type' => 'ghi_footnotes',
+      'cardinality' => FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED,
+    ]);
+    $storage->save();
+    $config = (new FileStorage($this->root . '/../config'))->read('field.field.base_object.plan.field_footnotes');
+    FieldConfig::create([
+      'field_storage' => $storage,
+      'bundle' => 'plan',
+      'label' => 'Footnotes',
+      'settings' => $config['settings'],
+    ])->save();
+
+    $plugin = $this->getBlockPlugin(TRUE);
+    $plan = $plugin->getContextValue('plan');
+    $notes = [
+      'in_need' => 'People in need footnote',
+      'target' => 'Target footnote',
+      'prioritized_target' => 'Prioritized target <note> & context',
+      'requirements' => 'Requirements footnote',
+      'prioritized_requirements' => 'Prioritized requirements footnote',
+      'funding' => 'Funding footnote',
+    ];
+    foreach ($notes as $property => $text) {
+      $plan->get('field_footnotes')->appendItem(['property' => $property, 'footnote' => $text]);
+    }
+    $plan->save();
+    $this->createPlanBaseObject([
+      'field_original_id' => 11,
+      'field_year' => 2024,
+      'field_focus_country' => ['target_id' => $plan->getFocusCountry()->id()],
+      'field_plan_data_source' => Plan::DATA_SOURCE_GHO,
+      'field_footnotes' => [
+        ['property' => 'target', 'footnote' => 'Historical target footnote'],
+        ['property' => 'requirements', 'footnote' => 'Historical requirements footnote'],
+      ],
+    ]);
+    $this->injectMetricResolver($plugin, [
+      11 => ['target' => 80, 'requirements' => 2000, 'prioritized_target' => 50, 'prioritized_requirements' => 1000],
+    ]);
+
+    $table = $plugin->buildTable();
+    $this->assertCount(2, $table['#rows']);
+    foreach ($notes as $property => $text) {
+      $cell = $table['#rows'][0][$property];
+      $this->assertSame($text, $cell['data'][1]['#tooltip']['#plain_text']);
+      $this->assertSame($text, $cell['export_commentary']);
+      $this->assertTrue($cell['data'][0]['#table_cell']);
+    }
+    $historical_row = $table['#rows'][1];
+    $this->assertSame('Historical target footnote', $historical_row['target']['export_commentary']);
+    $this->assertSame('Historical requirements footnote', $historical_row['requirements']['export_commentary']);
+    foreach (['prioritized_target', 'prioritized_requirements'] as $property) {
+      $this->assertNull($historical_row[$property]['data'][1]);
+      $this->assertNull($historical_row[$property]['export_commentary']);
+    }
+    $download = $plugin->buildDownloadData();
+    $this->assertEquals($table['#rows'], $download['rows']);
+    $this->assertContains('base_object:' . $plan->id(), $table['#cache']['tags']);
+  }
+
+  /**
    * Tests prioritized columns remain opt-in for existing configurations.
    */
   public function testPrioritizedColumnsAreOptIn(): void {
@@ -368,6 +444,7 @@ class PlanCaseloadTrendsTableTest extends PlanBlockKernelTestBase {
     $this->assertNotEmpty($build);
     $this->assertIsArray($build['#lazy_builder']);
     $this->assertIsArray($build['#lazy_builder_preview']);
+    $this->assertTrue($build['#lazy_builder_preview']['#distributed_columns']);
     $this->assertEquals($build['#lazy_builder_preview']['#theme'], 'table');
     $this->assertEquals($build['#lazy_builder_preview']['#progress_groups'], TRUE);
     $this->assertEquals($build['#lazy_builder_preview']['#sortable'], TRUE);
@@ -378,6 +455,37 @@ class PlanCaseloadTrendsTableTest extends PlanBlockKernelTestBase {
     $this->assertContains('config:ghi_blocks.block_settings', $build['#lazy_builder_preview']['#cache']['tags']);
     $this->assertContains('plan_id:' . self::PLAN_ID, $build['#cache']['tags']);
     $this->assertContains('config:ghi_blocks.block_settings', $build['#cache']['tags']);
+
+    // The lazy callback builds the complete table directly, without the outer
+    // block renderer that normally enables distributed columns.
+    $table = $plugin->buildTable();
+    $this->assertTrue($table['#distributed_columns']);
+  }
+
+  /**
+   * Tests both lazy builders resolve the table from its owning template.
+   */
+  public function testLazyTableUsesLayoutOwner(): void {
+    $plugin = $this->getBlockPlugin();
+    $this->injectMetricResolver($plugin);
+    $uri = '/admin/structure/page-templates/71';
+    $template = $this->createMock(ContentEntityInterface::class);
+    $template->method('toUrl')->willReturn(Url::fromUri('base:' . ltrim($uri, '/')));
+    $context = $this->createMock(EntityContext::class);
+    $context->method('getContextValue')->willReturn($template);
+    $context->method('getCacheContexts')->willReturn([]);
+    $context->method('getCacheTags')->willReturn([]);
+    $context->method('getCacheMaxAge')->willReturn(Cache::PERMANENT);
+    $plugin->setContext('layout_builder.entity', $context);
+
+    $table = $plugin->buildContent();
+    $this->assertSame($uri, $table['#lazy_builder'][1][2]);
+    $this->assertSame($uri, $table['#cache']['keys'][0]);
+    $this->assertCount(1, $table['#lazy_builder_preview']['#rows']);
+
+    $this->config('ghi_blocks.block_settings')->set('lazy_load', TRUE)->save();
+    $build = $plugin->build();
+    $this->assertSame($uri, $build['content']['#lazy_builder'][1][2]);
   }
 
   /**

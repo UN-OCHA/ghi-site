@@ -34,6 +34,7 @@ class PlanAutocompleteTest extends KernelTestBase {
     'views',
     'migrate',
     'ghi_base_objects',
+    'ghi_form_elements',
   ];
 
   /**
@@ -122,19 +123,36 @@ class PlanAutocompleteTest extends KernelTestBase {
       'field_country' => [$country->id(), $other_country->id()],
     ]);
 
-    foreach (['Regional response', 'Regional appeal', '2027', 'Afghanistan', 'Pakistan'] as $search) {
+    $searches = [
+      'Regional response',
+      'Regional appeal',
+      '2027',
+      'Afghanistan',
+      'Pakistan',
+      'Afghanistan 2027',
+      '2027 Regional Afghanistan',
+      'appeal 2027 Pakistan',
+      'Afghanistan Pakistan 2027',
+      "  Pakistan\t2027  Afghanistan ",
+    ];
+    foreach ($searches as $search) {
       $matches = $this->getMatches($search);
       $this->assertCount(1, $matches, $search);
       $this->assertSame($plan->id(), EntityAutocomplete::extractEntityIdFromAutocompleteInput($matches[0]['value']));
       $this->assertStringContainsString('2027', (string) $matches[0]['label']);
       $this->assertStringContainsString('Afghanistan, Pakistan', (string) $matches[0]['label']);
+      $this->assertStringContainsString('Year: 2027', strip_tags((string) $matches[0]['label']));
+      $this->assertStringContainsString('Countries: Afghanistan, Pakistan', strip_tags((string) $matches[0]['label']));
       $this->assertStringNotContainsString('<script>', (string) $matches[0]['label']);
     }
     $this->assertSame([], $this->getMatches('No matching Plan'));
+    $this->assertSame([], $this->getMatches('Afghanistan 2026'));
+    $this->assertSame([], $this->getMatches('2027 missingword'));
 
     $plan->set('name', 'Regional response 2027')->save();
     $matches = $this->getMatches('Regional response');
     $this->assertSame(1, substr_count((string) $matches[0]['label'], '2027'));
+    $this->assertStringNotContainsString('Year:', strip_tags((string) $matches[0]['label']));
 
     $handler = $this->container->get('plugin.manager.entity_reference_selection')->getInstance([
       'target_type' => 'base_object',
@@ -146,6 +164,27 @@ class PlanAutocompleteTest extends KernelTestBase {
     $this->container->get('current_user')->setAccount(User::getAnonymousUser());
     $this->assertSame([], $this->getMatches('2027'));
     $this->assertSame([], $handler->validateReferenceableEntities([$plan->id()]));
+  }
+
+  /**
+   * Word matching also works without grouping and preserves match operators.
+   */
+  public function testUngroupedWordMatching(): void {
+    $view = View::load('plan_autocomplete');
+    $displays = $view->get('display');
+    $displays['default']['display_options']['group_by'] = FALSE;
+    $view->set('display', $displays)->save();
+    $plan = $this->createBaseObject(['type' => 'plan', 'name' => 'Regional response', 'field_year' => 2026]);
+    $this->createBaseObject(['type' => 'plan', 'name' => 'Regional response', 'field_year' => 2025]);
+    $matches = $this->getMatches('2026 Regional');
+    $this->assertCount(1, $matches);
+    $this->assertSame($plan->id(), EntityAutocomplete::extractEntityIdFromAutocompleteInput($matches[0]['value']));
+    $handler = $this->container->get('plugin.manager.entity_reference_selection')->getInstance([
+      'target_type' => 'base_object',
+      'handler' => 'views',
+    ] + $this->getSelectionSettings());
+    $this->assertSame([], $handler->getReferenceableEntities('Regional 2026', 'STARTS_WITH'));
+    $this->assertCount(2, $handler->getReferenceableEntities('Regional response', '=')['plan']);
   }
 
   /**

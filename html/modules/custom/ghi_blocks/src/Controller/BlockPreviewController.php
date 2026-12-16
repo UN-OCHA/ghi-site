@@ -7,6 +7,7 @@ use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\ReplaceCommand;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
+use Drupal\Core\Render\Element;
 use Drupal\ghi_blocks\Interfaces\LazyMapDataFragmentBlockInterface;
 use Drupal\ghi_blocks\Map\MapModalContent;
 use Drupal\ghi_blocks\Preview\BlockPreviewStateManager;
@@ -55,7 +56,9 @@ class BlockPreviewController extends ControllerBase implements ContainerInjectio
     $block = $this->previewStateManager->restore($preview_state_token);
 
     $build = $block->build();
-    $preview = $build ? [
+    // Match Layout Builder's empty-content check: cache metadata alone must not
+    // produce a preview wrapper or heading.
+    $preview = !Element::isEmpty($build) ? [
       '#theme' => 'block',
       '#attributes' => [
         'data-block-preview' => $block->getPluginId(),
@@ -69,7 +72,7 @@ class BlockPreviewController extends ControllerBase implements ContainerInjectio
         'library' => ['ghi_blocks/block.preview'],
       ],
       'content' => $build,
-    ] : ['#markup' => ''];
+    ] : $build;
 
     $selector = '[data-block-preview-state-token="' . Html::escape($preview_state_token) . '"]';
     $response = new AjaxResponse();

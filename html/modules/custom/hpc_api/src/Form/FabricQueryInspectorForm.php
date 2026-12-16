@@ -582,6 +582,7 @@ class FabricQueryInspectorForm extends FormBase {
       $default_value = $submitted_value ? $this->loadBaseObject((int) $submitted_value) : NULL;
       $element += [
         '#type' => 'entity_autocomplete',
+        '#maxlength' => NULL,
         '#target_type' => 'base_object',
         '#default_value' => $default_value,
       ];

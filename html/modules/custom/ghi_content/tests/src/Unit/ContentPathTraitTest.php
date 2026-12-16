@@ -13,7 +13,7 @@ use Drupal\node\NodeInterface;
 use Drupal\path_alias\AliasManagerInterface;
 use Drupal\redirect\Entity\Redirect;
 use Drupal\redirect\RedirectRepository;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -21,7 +21,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Tests resolving content nodes from paths.
  */
 #[Group('ghi_content')]
-class ContentPathTraitTest extends UnitTestCase {
+class ContentPathTraitTest extends ContainerUnitTestBase {
 
   /**
    * {@inheritdoc}
@@ -44,7 +44,7 @@ class ContentPathTraitTest extends UnitTestCase {
    */
   #[DataProvider('providerNonNodeRoutes')]
   public function testNonNodeRoutes(string $alias, string $route_name, array $parameters): void {
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $alias_manager = $this->createMock(AliasManagerInterface::class);
     $alias_manager->method('getPathByAlias')->willReturnArgument(0);
     $container->set('path_alias.manager', $alias_manager);
@@ -77,7 +77,7 @@ class ContentPathTraitTest extends UnitTestCase {
    * Tests that destination parameters are not mistaken for document paths.
    */
   public function testDocumentInDestination(): void {
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $alias_manager = $this->createMock(AliasManagerInterface::class);
     $alias_manager->expects($this->never())->method('getPathByAlias');
     $container->set('path_alias.manager', $alias_manager);
@@ -117,7 +117,7 @@ class ContentPathTraitTest extends UnitTestCase {
    * Mocks alias resolution and storage for a single node.
    */
   private function mockNodeLookup(string $alias, NodeInterface $node): ContainerBuilder {
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $alias_manager = $this->createMock(AliasManagerInterface::class);
     $alias_manager->method('getPathByAlias')->willReturnCallback(static fn ($path) => $path === $alias ? '/node/42' : $path);
     $container->set('path_alias.manager', $alias_manager);

@@ -2,6 +2,8 @@
 
 namespace Drupal\ghi_content\EntityBrowser;
 
+use Drupal\Component\Utility\Tags;
+
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\ghi_content\Entity\Document;
@@ -91,16 +93,7 @@ class ArticleSelection implements ContainerInjectionInterface {
     // Populate the exposed tag filter with these found tags.
     $exposed_input = $view->getExposedInput();
 
-    // Create a json-encoded array of values in the form that the active tags
-    // module expects it.
-    // @see \Drupal\active_tags\ActiveTagsEntityAutocompleteMatcher::buildActiveTagsItem().
-    $exposed_input[self::TAG_FILTER] = json_encode(array_map(function (TermInterface $tag) {
-      return [
-        'entity_id' => $tag->id(),
-        'value' => $tag->id(),
-        'label' => $tag->label(),
-      ];
-    }, $tags));
+    $exposed_input[self::TAG_FILTER] = Tags::implode(array_map(fn (TermInterface $tag) => $tag->label() . ' (' . $tag->id() . ')', $tags));
     $view->setExposedInput($exposed_input);
   }
 

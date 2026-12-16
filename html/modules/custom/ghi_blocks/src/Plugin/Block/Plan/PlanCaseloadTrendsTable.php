@@ -134,7 +134,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
         [
           $this->getPluginId(),
           $this->getUuid(),
-          $this->getPageNode()?->toUrl()?->toString() ?? $this->getCurrentUri(),
+          $this->getLayoutPageUri(),
         ],
       ],
       '#create_placeholder' => TRUE,
@@ -145,7 +145,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
         'max-age' => $this->getCacheMaxAge(),
         // Adding these cache keys here will trigger autoplaceholdering.
         'keys' => [
-          $this->getPageNode()?->toUrl()?->toString() ?? $this->getCurrentUri(),
+          $this->getLayoutPageUri(),
           \Drupal::request()->query->get('bs'),
         ],
       ],
@@ -222,6 +222,9 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
       '#soft_limit_show_disabled' => count($this->getRelatedPlans()) > $this->getBlockConfig()['soft_limit'],
       '#block_id' => $this->getBlockId(),
     ];
+    // The public lazy callback builds this table without doBuildContent().
+    // Configure it here so previews and replacement tables use the same layout.
+    $this->applyFrontendTableConfiguration($build);
     $table['cacheability']->applyTo($build);
     return $build;
   }
@@ -317,11 +320,15 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
           'export_commentary' => $this->getFootnoteForProperty($item['footnotes'], 'target'),
         ],
         'prioritized_target' => [
-          'data' => $this->buildRenderArray('hpc_amount', $item['prioritized_target'] ?? FALSE, $theme_options),
+          'data' => [
+            $this->buildRenderArray('hpc_amount', $item['prioritized_target'] ?? FALSE, $theme_options),
+            $this->buildFootnoteTooltip($item['footnotes'], 'prioritized_target'),
+          ],
           'data-raw-value' => $item['prioritized_target'] ?? 0,
           'data-column-type' => 'amount',
           'data-progress-group' => 'people',
           'export_value' => $item['prioritized_target'],
+          'export_commentary' => $this->getFootnoteForProperty($item['footnotes'], 'prioritized_target'),
         ],
         'target_percent' => [
           'data' => $this->buildRenderArray('hpc_percent', $item['target_percent'] ?? FALSE, $theme_options),
@@ -356,11 +363,15 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
           'export_commentary' => $this->getFootnoteForProperty($item['footnotes'], 'requirements'),
         ],
         'prioritized_requirements' => [
-          'data' => $this->buildRenderArray('hpc_currency', $item['prioritized_requirements'] ?? FALSE, $theme_options),
+          'data' => [
+            $this->buildRenderArray('hpc_currency', $item['prioritized_requirements'] ?? FALSE, $theme_options),
+            $this->buildFootnoteTooltip($item['footnotes'], 'prioritized_requirements'),
+          ],
           'data-raw-value' => $item['prioritized_requirements'] ?? 0,
           'data-column-type' => 'currency',
           'data-progress-group' => 'financial',
           'export_value' => $item['prioritized_requirements'],
+          'export_commentary' => $this->getFootnoteForProperty($item['footnotes'], 'prioritized_requirements'),
         ],
         'funding' => [
           'data' => [

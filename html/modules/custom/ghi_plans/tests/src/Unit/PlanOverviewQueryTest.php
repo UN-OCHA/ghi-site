@@ -2,7 +2,6 @@
 
 namespace Drupal\Tests\ghi_plans\Unit;
 
-use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\ghi_plans\ApiObjects\Plan;
@@ -13,7 +12,7 @@ use Drupal\ghi_plans\Plugin\FabricQuery\PlanOverviewQuery;
 use Drupal\ghi_plans\Plugin\FabricQuery\PlanQuery;
 use Drupal\ghi_plans\ValueObject\PlanMetricValues;
 use Drupal\Tests\hpc_api\Traits\PrivateAccessorTrait;
-use Drupal\Tests\UnitTestCase;
+use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -21,7 +20,7 @@ use PHPUnit\Framework\Attributes\Group;
  * Tests overview retrieval when Fabric plans have not been imported.
  */
 #[Group('ghi_plans')]
-class PlanOverviewQueryTest extends UnitTestCase {
+class PlanOverviewQueryTest extends ContainerUnitTestBase {
 
   use PrivateAccessorTrait;
 
@@ -186,7 +185,7 @@ class PlanOverviewQueryTest extends UnitTestCase {
       ->willReturn($entities);
     $entity_type_manager = $this->createMock(EntityTypeManagerInterface::class);
     $entity_type_manager->method('getStorage')->with('base_object')->willReturn($storage);
-    $container = new ContainerBuilder();
+    $container = $this->createContainer();
     $container->set('entity_type.manager', $entity_type_manager);
     \Drupal::setContainer($container);
 

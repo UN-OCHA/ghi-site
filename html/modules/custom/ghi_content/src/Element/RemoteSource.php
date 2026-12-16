@@ -46,7 +46,10 @@ class RemoteSource extends Select {
       $element['#value'] = array_key_first($element['#options']);
       $element['#default_value'] = array_key_first($element['#options']);
       $element['#attributes']['disabled'] = 'disabled';
-      $element['#description'] .= '<br />' . t('<em>Note:</em> This option is deactivated because there is only a single content source available: @content_source', [
+      if (!empty($element['#description'])) {
+        $element['#description'] .= '<br />';
+      }
+      $element['#description'] .= t('<em>Note:</em> This option is deactivated because there is only a single content source available: @content_source', [
         '@content_source' => reset($options),
       ]);
     }

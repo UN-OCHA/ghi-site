@@ -131,6 +131,7 @@ class RemoteDocument extends FormElementBase {
         '#description' => t('Type the title of a document to see suggestions.'),
         '#default_value' => !empty($values['document_id']) ? $remote_source->getDocument($values['document_id']) : NULL,
         '#required' => $element['#required'],
+        '#ghi_tagify_replacement' => $element['#ghi_tagify_replacement'] ?? FALSE,
       ];
     }
     else {
