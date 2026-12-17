@@ -6,8 +6,10 @@ global-styling:
     js/common.js: {}
     js/site-menu.js: {}
   dependencies:
+    - core/drupal
     - core/jquery
     - core/once
+    - common_design_subtheme/block.settings
     # The header search form appears on every page, so load its styles globally.
     # This also keeps anonymous BigPipe responses from injecting <link> elements
     # before the block and breaking Common Design dropdown setup.
@@ -37,6 +39,13 @@ css-vars-ponyfill:
     https://cdn.jsdelivr.net/npm/css-vars-ponyfill@2: { type: external, minified: true, attributes: { nomodule: true } }
     js/cd-css-vars-ponyfill.js: { attributes: { nomodule: true } }
 
+block.settings:
+  js:
+    js/block.settings.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
+
 sorttable:
   version: 2
   js:
@@ -49,7 +58,10 @@ ghi-table-search:
     theme:
       components/ghi-table-search/ghi-table-search.css: {}
   dependencies:
+    - core/drupal
+    - core/jquery
     - core/internal.jquery_ui
+    - common_design_subtheme/block.settings
 
 ghi-table-progress-indicator:
   css:
@@ -115,6 +127,11 @@ ghi-tab-container:
       components/ghi-tab-container/ghi-tab-container.css: {}
   js:
     components/ghi-tab-container/ghi-tab-container.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
+    - core/once
+    - common_design_subtheme/block.settings
 ghi-link-carousel-feature:
   css:
     theme:
@@ -126,6 +143,7 @@ ghi-scrollable-table:
   js:
     components/ghi-scrollable-table/ghi-scrollable-table.js: {}
   dependencies:
+    - core/drupal
     - core/jquery
     - core/once
     - core/internal.jquery_ui

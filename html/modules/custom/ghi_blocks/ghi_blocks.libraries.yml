@@ -8,6 +8,9 @@ layout_builder_modal_admin:
       css/layout_builder_modal_admin.css: {}
   js:
     js/layout_builder_modal_admin.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
 layout_builder_gin:
   css:
     component:
@@ -40,12 +43,9 @@ link_carousel.editor:
     - core/drupal
     - core/drupal.ajax
     - core/once
-    - core/tabledrag
+    - core/drupal.tabledrag
     - core/jquery
     - hpc_common/tooltip
-block.settings:
-  js:
-    js/block.settings.js: { weight: -1 }
 block.preview:
   js:
     js/block.preview.js: {}
@@ -57,6 +57,11 @@ block.preview:
 theme:
   js:
     js/theme.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupal.states
+    - core/drupalSettings
+    - core/jquery
 
 turf:
   version: 7
@@ -77,6 +82,8 @@ map.gl.sidebar:
   dependencies:
     - core/jquery
     - core/once
+    - core/internal.jquery_ui
+    - ghi_blocks/mapbox_gl
     - ghi_blocks/theme
 
 map.gl.interactive_legend:
@@ -96,12 +103,16 @@ map.gl.control.admin_level:
   js:
     js/map.gl/controls/map.control.admin_level.js: {}
   dependencies:
+    - core/drupal
     - core/jquery
     - hpc_common/tippy.js
 
 map.gl.control.disclaimer:
   js:
     js/map.gl/controls/map.control.disclaimer.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
 
 map.gl.control.search:
   js:
@@ -114,8 +125,10 @@ map.gl.state:
   js:
     js/map.gl/map.state.js: {}
   dependencies:
+    - core/drupal
     - core/jquery
     - hpc_common/tippy.js
+    - ghi_blocks/theme
 
 map.gl:
   js:
@@ -178,6 +191,7 @@ modal:
   js:
     js/modal.js: {}
   dependencies:
+    - core/drupal
     - core/jquery
     - core/once
 
@@ -192,3 +206,7 @@ ipe.links:
       css/ipe.links.css: {}
   js:
     js/ipe.links.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
+    - core/once

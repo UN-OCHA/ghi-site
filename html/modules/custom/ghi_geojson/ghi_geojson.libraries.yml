@@ -4,3 +4,6 @@ geojson_admin:
       css/geojson_admin.css: {}
   js:
     js/geojson_admin.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery

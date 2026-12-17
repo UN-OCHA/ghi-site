@@ -23,6 +23,9 @@ tooltip:
   js:
     js/tooltip.js: {}
   dependencies:
+    - core/drupal
+    - core/jquery
+    - core/once
     - hpc_common/tippy.js
 popover:
   css:
@@ -37,11 +40,15 @@ popover:
 toggle:
   js:
     js/toggle.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
 sparkline:
   js:
     /libraries/d3-sparkline/d3-sparkline.min.js: {}
     js/sparkline.js: {}
   dependencies:
+    - core/drupal
     - core/jquery
     - core/internal.jquery_ui
     - core/once
