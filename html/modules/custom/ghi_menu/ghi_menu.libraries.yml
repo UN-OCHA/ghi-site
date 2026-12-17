@@ -2,6 +2,10 @@ mega_menu:
   version: VERSION
   js:
     js/mega-menu.js: {}
+  dependencies:
+    - core/drupal
+    - core/jquery
+    - core/once
 
 branch_toggle:
   js:

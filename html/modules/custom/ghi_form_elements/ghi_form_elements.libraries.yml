@@ -29,6 +29,8 @@ map_dataset:
 states_regex:
   js:
     js/states.regex.js: {}
+  dependencies:
+    - core/drupal.states
 
 custom_table_rows:
   css:
@@ -75,6 +77,7 @@ tag_select.preview:
   js:
     js/tag_select.preview.js: {}
   dependencies:
+    - core/drupal
     - core/jquery
     - core/once
     - common_design_subtheme/ghi-grid
@@ -87,6 +90,9 @@ entity_preview_select:
   js:
     js/entity_preview_select.js: {}
   dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/jquery
     - core/sortable
     - common_design_subtheme/ghi-grid
 
@@ -97,6 +103,9 @@ markup_select:
   js:
     js/markup_select.js: {}
   dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/jquery
     - core/sortable
     - common_design_subtheme/ghi-grid
 

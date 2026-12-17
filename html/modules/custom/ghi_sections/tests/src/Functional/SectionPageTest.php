@@ -108,9 +108,10 @@ class SectionPageTest extends BrowserTestBase {
   }
 
   /**
-   * Test the section page.
+   * Tests section navigation without the GHI block module.
    */
   public function testSectionPage() {
+    $this->assertFalse($this->container->get('module_handler')->moduleExists('ghi_blocks'));
     $section = $this->createSection();
     $this->drupalGet($section->toUrl()->toString());
     $this->assertSession()->statusCodeEquals(200);
