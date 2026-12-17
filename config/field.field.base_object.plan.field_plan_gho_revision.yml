@@ -1,0 +1,23 @@
+uuid: 6a9ec2ef-5d84-4e96-8fd1-a3d82438bd1f
+langcode: en
+status: true
+dependencies:
+  config:
+    - field.storage.base_object.field_plan_gho_revision
+    - ghi_base_objects.base_object_type.plan
+  module:
+    - options
+id: base_object.plan.field_plan_gho_revision
+field_name: field_plan_gho_revision
+entity_type: base_object
+bundle: plan
+label: 'GHO data revision'
+description: 'Select the revision used for GHO-backed plan metrics, including prioritized source overrides. Page elements pinned to GHO select their own revision independently. Auto selects each metric from the first available revision: Plan Revised, Plan Original, GHO Revised, then GHO Original. Explicit selections leave missing metrics empty. Country Module metrics and FTS funding are unaffected.'
+required: true
+translatable: false
+default_value:
+  -
+    value: auto
+default_value_callback: ''
+settings: {  }
+field_type: list_string

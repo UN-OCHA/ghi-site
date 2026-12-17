@@ -14,6 +14,7 @@ use Drupal\ghi_plans\ApiObjects\Attachments\CaseloadAttachmentInterface;
 use Drupal\ghi_plans\Traits\AttachmentFilterTrait;
 use Drupal\ghi_plans\Traits\FtsLinkTrait;
 use Drupal\ghi_plans\Traits\PlanTypeTrait;
+use Drupal\hpc_api\ApiObjects\Types\RevisionState;
 use Drupal\hpc_common\Helpers\CommonHelper;
 
 /**
@@ -30,6 +31,13 @@ class Plan extends BaseObject implements BaseObjectMetaDataInterface, BaseObject
   public const CLUSTER_TYPE_SECTOR = 'sector';
   public const DATA_SOURCE_PLAN = 'plan';
   public const DATA_SOURCE_GHO = 'gho';
+  public const GHO_REVISION_AUTO = 'auto';
+  public const GHO_REVISION_PRIORITY = [
+    RevisionState::REFERENCE_CODE_PLAN_REVISED,
+    RevisionState::REFERENCE_CODE_PLAN_ORIGINAL,
+    RevisionState::REFERENCE_CODE_GHO_REVISED,
+    RevisionState::REFERENCE_CODE_GHO,
+  ];
   public const PRIORITIZED_METRICS = [
     'prioritized_target',
     'prioritized_requirements',
@@ -46,6 +54,34 @@ class Plan extends BaseObject implements BaseObjectMetaDataInterface, BaseObject
       self::DATA_SOURCE_PLAN => new TranslatableMarkup('Country Module'),
       self::DATA_SOURCE_GHO => new TranslatableMarkup('GHO'),
     ];
+  }
+
+  /**
+   * Gets automatic selection and GHO Fact revisions by stable reference code.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup[]
+   *   Revision labels keyed by ReferenceCode.
+   */
+  public static function getGhoRevisionOptions(): array {
+    return [
+      self::GHO_REVISION_AUTO => new TranslatableMarkup('Auto'),
+      RevisionState::REFERENCE_CODE_GHO => new TranslatableMarkup('GHO Original'),
+      RevisionState::REFERENCE_CODE_GHO_REVISED => new TranslatableMarkup('GHO Revised'),
+      RevisionState::REFERENCE_CODE_PLAN_ORIGINAL => new TranslatableMarkup('Plan Original'),
+      RevisionState::REFERENCE_CODE_PLAN_REVISED => new TranslatableMarkup('Plan Revised'),
+    ];
+  }
+
+  /**
+   * Gets the revision used whenever this plan reads metrics from GHO Facts.
+   *
+   * Missing or invalid settings use Auto; valid explicit choices are retained.
+   * Prioritized overrides use this revision. GHO-pinned components select
+   * their own revision independently.
+   */
+  public function getGhoRevision(): string {
+    $revision = $this->hasField('field_plan_gho_revision') ? $this->get('field_plan_gho_revision')->value : NULL;
+    return isset(self::getGhoRevisionOptions()[$revision ?? '']) ? $revision : self::GHO_REVISION_AUTO;
   }
 
   /**

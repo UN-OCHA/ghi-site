@@ -488,7 +488,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
 
     // Resolve all values in bulk. Unless explicitly overridden, every plan
     // keeps its own source setting so a historical series can mix sources.
-    $metrics_by_plan = $this->planMetricResolver->resolve($related_plans, $this->getSourceOverride());
+    $metrics_by_plan = $this->planMetricResolver->resolve($related_plans, $this->getSourceOverride(), $this->getRevisionOverride());
     // Retain tags even for empty metric sets so a later remote value can
     // invalidate a table that currently displays no data for that plan.
     foreach ($metrics_by_plan as $metrics) {
@@ -629,6 +629,7 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
       ],
       'soft_limit' => NULL,
       'data_source' => 'default',
+      'gho_revision' => Plan::GHO_REVISION_AUTO,
     ];
   }
 
@@ -666,7 +667,20 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
         Plan::DATA_SOURCE_GHO => $this->t('GHO'),
       ],
       '#default_value' => $this->getDefaultFormValueFromFormState($form_state, 'data_source') ?? 'default',
-      '#description' => $this->t('An override pins the component to the selected source while still using the currently valid values from that source.'),
+      '#description' => $this->t('An override pins the component to the selected source. A GHO pin uses the revision selected below.'),
+    ];
+    $revision = $this->getDefaultFormValueFromFormState($form_state, 'gho_revision');
+    $revision_options = Plan::getGhoRevisionOptions();
+    $form['gho_revision'] = [
+      '#type' => 'select',
+      '#title' => $this->t('GHO data revision'),
+      '#options' => $revision_options,
+      '#default_value' => isset($revision_options[$revision ?? '']) ? $revision : Plan::GHO_REVISION_AUTO,
+      '#required' => TRUE,
+      '#description' => $this->t('Select the revision for every plan in this component, independently of the plan settings. Auto selects each metric from the first available revision: Plan Revised, Plan Original, GHO Revised, then GHO Original. Explicit selections leave missing metrics empty.'),
+      '#states' => [
+        'visible' => [':input[name$="[data_source]"]' => ['value' => Plan::DATA_SOURCE_GHO]],
+      ],
     ];
     return $form;
   }
@@ -679,6 +693,17 @@ class PlanCaseloadTrendsTable extends GHIBlockBase implements FrontendTableBlock
   private function getSourceOverride(): ?string {
     $source = $this->getBlockConfig()['data_source'] ?? '';
     return Plan::isValidDataSource($source) ? $source : NULL;
+  }
+
+  /**
+   * Gets a valid revision override only for a component pinned to GHO.
+   */
+  private function getRevisionOverride(): ?string {
+    if ($this->getSourceOverride() !== Plan::DATA_SOURCE_GHO) {
+      return NULL;
+    }
+    $revision = $this->getBlockConfig()['gho_revision'] ?? Plan::GHO_REVISION_AUTO;
+    return isset(Plan::getGhoRevisionOptions()[$revision]) ? $revision : Plan::GHO_REVISION_AUTO;
   }
 
   /**
