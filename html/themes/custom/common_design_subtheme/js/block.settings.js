@@ -1,3 +1,7 @@
+/**
+ * @file
+ * Stores URL-based state shared by the theme's tabs and table controls.
+ */
 (function ($, Drupal) {
 
   // Define the namespace.

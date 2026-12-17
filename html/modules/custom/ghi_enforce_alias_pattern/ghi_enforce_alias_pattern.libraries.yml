@@ -5,3 +5,5 @@ entity_form:
       css/entity-form.css: {}
   js:
     js/entity-form.path.js: {}
+  dependencies:
+    - path/drupal.path

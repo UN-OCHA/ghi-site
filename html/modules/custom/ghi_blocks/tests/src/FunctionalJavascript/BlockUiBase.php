@@ -74,12 +74,15 @@ abstract class BlockUiBase extends WebDriverTestBase {
       ->set('show_gin_lb_discard_button', TRUE)
       ->save();
 
+    // Browser requests only see aggregation settings after they are saved.
     $this->config('system.performance')
-      ->set('js.preprocess', TRUE);
+      ->set('js.preprocess', TRUE)
+      ->save();
     $this->assertTrue($this->config('system.performance')->get('js.preprocess'), 'JS aggregation is on');
 
     $this->config('system.performance')
-      ->set('css.preprocess', TRUE);
+      ->set('css.preprocess', TRUE)
+      ->save();
     $this->assertTrue($this->config('system.performance')->get('css.preprocess'), 'CSS aggregation is on');
 
     $this->config('gin.settings')
