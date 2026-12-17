@@ -88,6 +88,53 @@ class PlanCaseloadTrendsTableTest extends PlanBlockKernelTestBase {
     $this->assertSame(0, $form['columns']['#default_value']['prioritized_requirements']);
     $this->assertEquals(3, $form['soft_limit']['#min']);
     $this->assertEquals(10, $form['soft_limit']['#max']);
+    $this->assertSame('auto', $form['gho_revision']['#default_value']);
+    $this->assertSame(['auto', 'GHO', 'GHU', 'PLO', 'PLR'], array_keys($form['gho_revision']['#options']));
+    $this->assertTrue($form['gho_revision']['#required']);
+    $this->assertSame([':input[name$="[data_source]"]' => ['value' => 'gho']], $form['gho_revision']['#states']['visible']);
+  }
+
+  /**
+   * Tests forwarding saved revision pins only while the source is GHO.
+   */
+  public function testComponentRevisionOverride(): void {
+    $plugin = $this->getBlockPlugin(data_source: Plan::DATA_SOURCE_GHO);
+    $cases = [
+      ['gho', NULL, 'auto'],
+      ['gho', 'default', 'auto'],
+      ['gho', 'PLR', 'PLR'],
+      ['gho', 'auto', 'auto'],
+      ['gho', 'unsupported', 'auto'],
+      ['gho', '', 'auto'],
+      ['gho', 'GHO', 'GHO'],
+      ['gho', 'GHU', 'GHU'],
+      ['gho', 'PLO', 'PLO'],
+      ['plan', 'PLR', NULL],
+      ['default', 'PLR', NULL],
+    ];
+    foreach ($cases as [$source, $revision, $expected]) {
+      $configuration = $plugin->getConfiguration();
+      $configuration['hpc']['data_source'] = $source;
+      if ($revision === NULL) {
+        unset($configuration['hpc']['gho_revision']);
+      }
+      else {
+        $configuration['hpc']['gho_revision'] = $revision;
+      }
+      $plugin->setConfiguration($configuration);
+      $form_state = (new FormState())->set('block', $plugin);
+      $form = $plugin->getConfigForm([], $form_state);
+      $expected_default = isset(Plan::getGhoRevisionOptions()[$revision ?? '']) ? $revision : Plan::GHO_REVISION_AUTO;
+      $this->assertSame($expected_default, $form['gho_revision']['#default_value']);
+
+      $resolver = $this->createMock(PlanMetricResolver::class);
+      $resolver->expects($this->once())->method('resolve')
+        ->with($this->anything(), $source === 'default' ? NULL : $source, $expected)
+        ->willReturn([self::PLAN_ID => new PlanMetricValues('gho', ['target' => 100])]);
+      $reflection = new \ReflectionClass($plugin);
+      $reflection->getProperty('planMetricResolver')->setValue($plugin, $resolver);
+      $this->assertNotEmpty($this->callPrivateMethod($plugin, 'buildSourceData'));
+    }
   }
 
   /**

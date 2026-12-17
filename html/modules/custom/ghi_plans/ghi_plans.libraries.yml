@@ -8,6 +8,10 @@ ghi_plans.admin.plan_edit_form:
   css:
     component:
       css/ghi_plans.admin.plan_edit_form.css: {}
+ghi_plans.admin.plan_metric_source:
+  css:
+    component:
+      css/ghi_plans.admin.plan_metric_source.css: {}
 legacy_project:
   version: VERSION
   js:

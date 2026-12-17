@@ -5,6 +5,7 @@ namespace Drupal\ghi_plans\ApiObjects\Facts;
 use Drupal\hpc_api\ApiObjects\ApiObjectBase;
 use Drupal\hpc_api\ApiObjects\Types\AggregationType;
 use Drupal\hpc_api\ApiObjects\Types\MetricType;
+use Drupal\hpc_api\ApiObjects\Types\RevisionState;
 
 /**
  * Represents a GHO fact with its plan, period, location and sector references.
@@ -34,6 +35,7 @@ class GhoFact extends ApiObjectBase {
     'Description',
     // phpcs:disable Squiz.Arrays.ArrayDeclaration.KeySpecified
     'metricType' => MetricType::GRAPHQL_ITEMS,
+    'revisionState' => RevisionState::GRAPHQL_ITEMS,
     'sector' => [
       'Id',
       'Name',
@@ -100,6 +102,11 @@ class GhoFact extends ApiObjectBase {
   private ?MetricType $metricType;
 
   /**
+   * The revision state, including its stable reference code.
+   */
+  private ?RevisionState $revisionState;
+
+  /**
    * The aggregation type.
    */
   private ?AggregationType $aggregationType;
@@ -125,6 +132,7 @@ class GhoFact extends ApiObjectBase {
     $this->value = isset($data->ValueNum) ? (float) $data->ValueNum : NULL;
     $this->description = $data->Description ?? NULL;
     $this->metricType = isset($data->metricType) ? new MetricType($data->metricType) : NULL;
+    $this->revisionState = isset($data->revisionState) ? new RevisionState($data->revisionState) : NULL;
     $this->aggregationType = isset($data->aggregationType) ? new AggregationType($data->aggregationType) : NULL;
     $this->sector = $data->sector ?? NULL;
   }
@@ -211,6 +219,13 @@ class GhoFact extends ApiObjectBase {
    */
   public function getRevisionStateId(): ?int {
     return $this->revisionStateId;
+  }
+
+  /**
+   * Gets the revision state and its stable reference code.
+   */
+  public function getRevisionState(): ?RevisionState {
+    return $this->revisionState;
   }
 
   /**

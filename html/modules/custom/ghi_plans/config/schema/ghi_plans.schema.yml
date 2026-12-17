@@ -17,3 +17,7 @@ action.configuration.set_plan_prioritized_data_source:
     source:
       type: string
       label: 'Prioritized metric source'
+
+views.filter.plan_gho_revision:
+  type: views.filter.in_operator
+  label: 'GHO data revision filter'

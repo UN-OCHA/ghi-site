@@ -53,12 +53,14 @@ class PlanMetricResolver {
    *   Plan entities keyed by Fabric plan ID.
    * @param string|null $source_override
    *   An optional component-level source pin. NULL uses each plan's setting.
+   * @param string|null $revision_override
+   *   A revision for a GHO source pin. Missing or invalid pins use Auto.
    *
    * @return \Drupal\ghi_plans\ValueObject\PlanMetricValues[]
    *   Metric sets keyed by Fabric plan ID.
    */
-  public function resolve(array $plans, ?string $source_override = NULL): array {
-    return $this->resolveBySource($plans, $source_override, FALSE);
+  public function resolve(array $plans, ?string $source_override = NULL, ?string $revision_override = NULL): array {
+    return $this->resolveBySource($plans, $source_override, FALSE, $revision_override);
   }
 
   /**
@@ -72,24 +74,34 @@ class PlanMetricResolver {
    *   Plan entities keyed by Fabric plan ID.
    * @param string|null $source_override
    *   An optional component-level source pin. NULL uses each plan's setting.
+   * @param string|null $revision_override
+   *   A revision for a GHO source pin. Missing or invalid pins use Auto.
    *
    * @return \Drupal\ghi_plans\ValueObject\PlanMetricValues[]
    *   Metric sets keyed by Fabric plan ID.
    */
-  public function resolveForAggregation(array $plans, ?string $source_override = NULL): array {
-    return $this->resolveBySource($plans, $source_override, TRUE);
+  public function resolveForAggregation(array $plans, ?string $source_override = NULL, ?string $revision_override = NULL): array {
+    return $this->resolveBySource($plans, $source_override, TRUE, $revision_override);
   }
 
   /**
    * Resolves metrics from the selected source.
    */
-  private function resolveBySource(array $plans, ?string $source_override, bool $for_aggregation): array {
+  private function resolveBySource(array $plans, ?string $source_override, bool $for_aggregation, ?string $revision_override): array {
+    // GHO pins select a revision independently of each plan. Missing or
+    // obsolete settings use Auto; other sources keep the override inactive.
+    if ($source_override !== Plan::DATA_SOURCE_GHO) {
+      $revision_override = NULL;
+    }
+    elseif (!isset(Plan::getGhoRevisionOptions()[$revision_override ?? ''])) {
+      $revision_override = Plan::GHO_REVISION_AUTO;
+    }
     $plans_by_source = [];
     foreach ($plans as $plan_id => $plan) {
       $source = $source_override ?? $plan->getPlanDataSource();
       $plans_by_source[$source][$plan_id] = $plan;
     }
-    $resolved = $this->resolvePlanData($plans_by_source[Plan::DATA_SOURCE_PLAN] ?? []) + $this->resolveGhoData($plans_by_source[Plan::DATA_SOURCE_GHO] ?? [], $for_aggregation);
+    $resolved = $this->resolvePlanData($plans_by_source[Plan::DATA_SOURCE_PLAN] ?? []) + $this->resolveGhoData($plans_by_source[Plan::DATA_SOURCE_GHO] ?? [], $for_aggregation, $revision_override);
     if ($source_override !== NULL) {
       // A component-level override intentionally pins every metric to one
       // source and therefore takes precedence over plan-level exceptions.
@@ -168,20 +180,21 @@ class PlanMetricResolver {
   }
 
   /**
-   * Resolves currently valid plan-level GHO facts.
+   * Resolves the selected revision of plan-level GHO facts.
    */
-  private function resolveGhoData(array $plans, bool $for_aggregation): array {
+  private function resolveGhoData(array $plans, bool $for_aggregation, ?string $revision_override = NULL): array {
     if (empty($plans)) {
       return [];
     }
     $facts_by_plan = $this->ghoFactQuery->getFactsForPlans(array_keys($plans));
     $resolved = [];
     foreach ($plans as $plan_id => $plan) {
+      $revision = $revision_override ?? $plan->getGhoRevision();
       // Plan-level consumers exclude sector breakdowns. Location breakdowns
       // are retained here because they form the total when Fabric does not
       // provide a location-neutral row.
-      $facts = array_filter($facts_by_plan[$plan_id] ?? [], fn (GhoFact $fact): bool => $fact->isGhoRevision() && $fact->getSectorId() === NULL && $fact->getValue() !== NULL);
-      $values = $this->selectCurrentFactValues($facts, $for_aggregation);
+      $facts = array_filter($facts_by_plan[$plan_id] ?? [], fn (GhoFact $fact): bool => $fact->getSectorId() === NULL && $fact->getValue() !== NULL);
+      $values = $this->selectRevisionFactValues($facts, $revision, $for_aggregation);
       // Funding is authoritative in FTS even if Fabric exposes a GHO fact with
       // the same metric name. Never treat that fact as a fallback.
       unset($values['funding'], $values['outside_funding']);
@@ -190,6 +203,33 @@ class PlanMetricResolver {
       $resolved[$plan_id] = new PlanMetricValues(Plan::DATA_SOURCE_GHO, $values, cacheTags: ['plan_id:' . $plan_id], sourceValuesAvailable: $source_values_available);
     }
     return $resolved;
+  }
+
+  /**
+   * Selects explicit revisions or the first available revision for each metric.
+   *
+   * Automatic selection resolves complete metric totals within each revision;
+   * it never combines location rows from different revisions. Full values
+   * determine availability for both plan rows and aggregates so they select
+   * the same revision, with Adjusted values used only within that revision.
+   */
+  private function selectRevisionFactValues(array $facts, string $revision, bool $for_aggregation): array {
+    if ($revision !== Plan::GHO_REVISION_AUTO) {
+      $selected_facts = array_filter($facts, fn (GhoFact $fact): bool => $fact->getRevisionState()?->getReferenceCode() === $revision);
+      return $this->selectCurrentFactValues($selected_facts, $for_aggregation);
+    }
+
+    $values = [];
+    $selected_metrics = [];
+    foreach (Plan::GHO_REVISION_PRIORITY as $reference_code) {
+      $revision_facts = array_filter($facts, fn (GhoFact $fact): bool => $fact->getRevisionState()?->getReferenceCode() === $reference_code);
+      $full_values = $this->selectCurrentFactValues($revision_facts, FALSE);
+      $available_metrics = array_diff_key($full_values, $selected_metrics);
+      $selected_metrics += $available_metrics;
+      $revision_values = $for_aggregation ? $this->selectCurrentFactValues($revision_facts, TRUE) : $full_values;
+      $values += array_intersect_key($revision_values, $available_metrics);
+    }
+    return $values;
   }
 
   /**
@@ -312,7 +352,7 @@ class PlanMetricResolver {
       'target' => 'target',
       'expected_reach' => 'expected_reach',
       'reached', 'latest_reach', 'cumulative_reach' => 'latest_reach',
-      'requirements' => 'requirements',
+      'requirements', 'total_cost' => 'requirements',
       'funding' => 'funding',
       'prioritized_people_targeted' => 'prioritized_target',
       'prioritized_total_cost' => 'prioritized_requirements',

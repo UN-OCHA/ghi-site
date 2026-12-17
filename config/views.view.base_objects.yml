@@ -5,6 +5,7 @@ dependencies:
   config:
     - field.storage.base_object.field_original_id
     - field.storage.base_object.field_plan_data_source
+    - field.storage.base_object.field_plan_gho_revision
     - field.storage.base_object.field_plan_prioritized_source
     - field.storage.base_object.field_visible_on_global_pages
     - ghi_base_objects.base_object_type.country
@@ -2372,6 +2373,46 @@ display:
                 operator: empty
                 value: {  }
           reduce_duplicates: false
+        plan_gho_revision:
+          id: plan_gho_revision
+          table: base_object
+          field: plan_gho_revision
+          relationship: none
+          group_type: group
+          admin_label: ''
+          entity_type: base_object
+          plugin_id: plan_gho_revision
+          operator: in
+          value: {  }
+          group: 1
+          exposed: true
+          expose:
+            operator_id: plan_gho_revision_op
+            label: 'GHO data revision'
+            description: ''
+            use_operator: false
+            operator: plan_gho_revision_op
+            operator_limit_selection: false
+            operator_list: {  }
+            identifier: gho_revision
+            required: false
+            remember: false
+            multiple: false
+            remember_roles:
+              authenticated: authenticated
+            reduce: false
+          is_grouped: false
+          group_info:
+            label: ''
+            description: ''
+            identifier: ''
+            optional: true
+            widget: select
+            multiple: false
+            remember: false
+            default_group: All
+            default_group_multiple: {  }
+            group_items: {  }
       filter_groups:
         operator: AND
         groups:
@@ -2408,5 +2449,6 @@ display:
       tags:
         - 'config:field.storage.base_object.field_original_id'
         - 'config:field.storage.base_object.field_plan_data_source'
+        - 'config:field.storage.base_object.field_plan_gho_revision'
         - 'config:field.storage.base_object.field_plan_prioritized_source'
         - 'config:field.storage.base_object.field_visible_on_global_pages'
