@@ -6,6 +6,8 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    outputs:
+      phpunit-matrix: ${{ steps.shards.outputs.matrix }}
     permissions:
       contents: read
       checks: write
@@ -60,6 +62,27 @@ jobs:
             test ! -d ./.github/tests/src/Unit || find -L ./.github/tests/src/Unit -name '*.php' -print0 | xargs -0 -n 1 -P 4 php -l
         env:
           fail-fast: true
+
+      - name: Restore PHPUnit Timings
+        uses: actions/cache/restore@v5
+        with:
+          path: /tmp/phpunit-timings.json
+          key: phpunit-timings-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: phpunit-timings-v1-${{ runner.os }}-
+
+      - name: Plan PHPUnit Shards
+        id: shards
+        run: |
+          python3 -m unittest discover -s .github/tests -p 'test_*.py'
+          MATRIX=$(python3 .github/tests/build-phpunit-shard.py plan --config phpunit.xml --timings /tmp/phpunit-timings.json --output-directory /tmp/phpunit-shards)
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+      - name: Upload PHPUnit Shards
+        uses: actions/upload-artifact@v7
+        with:
+          name: phpunit-shards
+          path: /tmp/phpunit-shards/
+          retention-days: 1
 
       - name: Configure AWS Credentials
         id: aws
@@ -174,84 +197,19 @@ jobs:
       actions: read
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - label: Unit
-            testsuite: unit
-            coverage: unit
-            shard: 0
-            shards: 0
-            test_path: ''
-          - label: Kernel 1/6
-            testsuite: kernel
-            coverage: kernel-1
-            shard: 1
-            shards: 6
-            test_path: '*/tests/src/Kernel/*Test.php'
-          - label: Kernel 2/6
-            testsuite: kernel
-            coverage: kernel-2
-            shard: 2
-            shards: 6
-            test_path: '*/tests/src/Kernel/*Test.php'
-          - label: Kernel 3/6
-            testsuite: kernel
-            coverage: kernel-3
-            shard: 3
-            shards: 6
-            test_path: '*/tests/src/Kernel/*Test.php'
-          - label: Kernel 4/6
-            testsuite: kernel
-            coverage: kernel-4
-            shard: 4
-            shards: 6
-            test_path: '*/tests/src/Kernel/*Test.php'
-          - label: Kernel 5/6
-            testsuite: kernel
-            coverage: kernel-5
-            shard: 5
-            shards: 6
-            test_path: '*/tests/src/Kernel/*Test.php'
-          - label: Kernel 6/6
-            testsuite: kernel
-            coverage: kernel-6
-            shard: 6
-            shards: 6
-            test_path: '*/tests/src/Kernel/*Test.php'
-          - label: Functional 1/4
-            testsuite: functional
-            coverage: functional-1
-            shard: 1
-            shards: 4
-            test_path: '*/tests/src/Functional/*Test.php'
-          - label: Functional 2/4
-            testsuite: functional
-            coverage: functional-2
-            shard: 2
-            shards: 4
-            test_path: '*/tests/src/Functional/*Test.php'
-          - label: Functional 3/4
-            testsuite: functional
-            coverage: functional-3
-            shard: 3
-            shards: 4
-            test_path: '*/tests/src/Functional/*Test.php'
-          - label: Functional 4/4
-            testsuite: functional
-            coverage: functional-4
-            shard: 4
-            shards: 4
-            test_path: '*/tests/src/Functional/*Test.php'
-          - label: Functional JavaScript
-            testsuite: functional-javascript
-            coverage: functional-javascript
-            shard: 0
-            shards: 0
-            test_path: ''
+      # One shared plan keeps every file assigned exactly once, even when the
+      # previous run's timings change while this matrix is starting.
+      matrix: ${{ fromJSON(needs.build.outputs.phpunit-matrix) }}
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
+
+      - name: Download PHPUnit Shards
+        uses: actions/download-artifact@v8
+        with:
+          name: phpunit-shards
+          path: /tmp/phpunit-shards
 
       - name: Download Image Artifact
         uses: actions/download-artifact@v8
@@ -316,22 +274,9 @@ jobs:
             docker compose -f .github/tests/docker-compose.yml exec -T drupal chmod -R 777 /srv/www/html/sites/simpletest
 
             COVERAGE_FILE="/srv/www/html/build/logs/coverage-${{ matrix.coverage }}.cov"
-            PHPUNIT_CONFIG="/srv/www"
-            PHPUNIT_ARGS=(--testsuite "${{ matrix.testsuite }}")
-            if [ "${{ matrix.shards }}" -gt 0 ]; then
-              TEST_FILES=()
-              while IFS= read -r test_file; do
-                TEST_FILES+=("$test_file")
-              done < <(find html/modules/custom -path '${{ matrix.test_path }}' -type f | sort | awk -v shard="${{ matrix.shard }}" -v shards="${{ matrix.shards }}" '((NR - 1) % shards) == (shard - 1)')
-              printf '%s shard %s/%s test files:\n' "${{ matrix.testsuite }}" "${{ matrix.shard }}" "${{ matrix.shards }}"
-              printf '%s\n' "${TEST_FILES[@]}"
-              SHARD_CONFIG="/tmp/phpunit-${{ matrix.coverage }}.xml"
-              python3 .github/tests/build-phpunit-shard.py --config phpunit.xml --suite "${{ matrix.coverage }}" --output "$SHARD_CONFIG" "${TEST_FILES[@]}"
-              docker cp "$SHARD_CONFIG" "$(docker compose -f .github/tests/docker-compose.yml ps -q drupal)":/srv/www/phpunit-${{ matrix.coverage }}.xml
-              PHPUNIT_CONFIG="/srv/www/phpunit-${{ matrix.coverage }}.xml"
-              PHPUNIT_ARGS=(--testsuite "${{ matrix.coverage }}")
-            fi
-            docker compose -f .github/tests/docker-compose.yml exec -T -u appuser -w /srv/www -e XDEBUG_MODE=coverage -e BROWSERTEST_OUTPUT_DIRECTORY=/tmp -e BROWSERTEST_OUTPUT_BASE_URL=http://127.0.0.1:8081 -e DTT_BASE_URL=http://ghi-test-site.test -e SIMPLETEST_BASE_URL=http://ghi-test-site.test -e SIMPLETEST_DB=mysql://ghi:ghi@mysql/ghi drupal ./vendor/bin/phpunit -c "$PHPUNIT_CONFIG" --cache-directory /srv/www/html/build/logs/phpunit-cache --coverage-php "$COVERAGE_FILE" "${PHPUNIT_ARGS[@]}"
+            PHPUNIT_CONFIG="/srv/www/phpunit-${{ matrix.coverage }}.xml"
+            docker cp "/tmp/phpunit-shards/phpunit-${{ matrix.coverage }}.xml" "$(docker compose -f .github/tests/docker-compose.yml ps -q drupal)":$PHPUNIT_CONFIG
+            docker compose -f .github/tests/docker-compose.yml exec -T -u appuser -w /srv/www -e XDEBUG_MODE=coverage -e BROWSERTEST_OUTPUT_DIRECTORY=/tmp -e BROWSERTEST_OUTPUT_BASE_URL=http://127.0.0.1:8081 -e DTT_BASE_URL=http://ghi-test-site.test -e SIMPLETEST_BASE_URL=http://ghi-test-site.test -e SIMPLETEST_DB=mysql://ghi:ghi@mysql/ghi drupal ./vendor/bin/phpunit -c "$PHPUNIT_CONFIG" --cache-directory /srv/www/html/build/logs/phpunit-cache --coverage-php "$COVERAGE_FILE" --log-junit "/srv/www/html/build/logs/junit-${{ matrix.coverage }}.xml" --testsuite "${{ matrix.testsuite }}"
         env:
           fail-fast: true
 
@@ -349,6 +294,15 @@ jobs:
           path: coverage/coverage-${{ matrix.coverage }}.cov
           if-no-files-found: ignore
           retention-days: 1
+
+      - name: Upload PHPUnit Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: phpunit-results-${{ matrix.coverage }}
+          path: logs/junit-${{ matrix.coverage }}.xml
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: DB Logs
         if: failure()
@@ -407,6 +361,22 @@ jobs:
           pattern: coverage-*
           path: coverage-data
           merge-multiple: true
+
+      - name: Download PHPUnit Results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: phpunit-results-*
+          path: phpunit-results
+          merge-multiple: true
+
+      - name: Collect PHPUnit Timings
+        run: python3 .github/tests/build-phpunit-shard.py collect --reports phpunit-results --output /tmp/phpunit-timings.json
+
+      - name: Save PHPUnit Timings
+        uses: actions/cache/save@v5
+        with:
+          path: /tmp/phpunit-timings.json
+          key: phpunit-timings-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Install PHPCOV
         run: |
