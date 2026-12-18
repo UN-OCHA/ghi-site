@@ -228,7 +228,7 @@ class PlanMetricResolverTest extends UnitTestCase {
   }
 
   /**
-   * Tests Full plan totals and location fallback handling.
+   * Tests adjusted plan totals and location fallback handling.
    */
   public function testResolveGhoPlanTotals(): void {
     $attachment_query = $this->createMock(AttachmentQuery::class);
@@ -237,7 +237,7 @@ class PlanMetricResolverTest extends UnitTestCase {
     $resolver = $this->createResolver($attachment_query, $prototype_query, $gho_query);
 
     $facts = [
-      // Prefer the location-neutral Full total over its location breakdown.
+      // Prefer the location-neutral Adjusted zero over both Full and locations.
       $this->mockFact('target', 200, '2026-10-01'),
       $this->mockFact('target', 80, '2026-10-01', location_id: 1),
       $this->mockFact('target', 120, '2026-10-01', location_id: 2),
@@ -252,14 +252,15 @@ class PlanMetricResolverTest extends UnitTestCase {
     $plan->method('getPlanDataSource')->willReturn(Plan::DATA_SOURCE_GHO);
     $values = $resolver->resolve([10 => $plan])[10];
 
-    $this->assertSame(200.0, $values->get('target'));
+    $this->assertSame(0.0, $values->get('target'));
     $this->assertSame(900000.0, $values->get('requirements'));
   }
 
   /**
-   * Tests Adjusted values and their Full fallback for aggregated totals.
+   * Tests Adjusted values and their Full fallback for rows and totals.
    */
-  public function testResolveGhoAggregationTotals(): void {
+  #[DataProvider('resolutionMethodProvider')]
+  public function testResolveGhoAggregationTotals(string $method): void {
     $attachment_query = $this->createMock(AttachmentQuery::class);
     $prototype_query = $this->createMock(AttachmentPrototypeQuery::class);
     $gho_query = $this->createMock(GhoFactQuery::class);
@@ -284,7 +285,7 @@ class PlanMetricResolverTest extends UnitTestCase {
 
     $plan = $this->mockPlanWithGhoRevision();
     $plan->method('getPlanDataSource')->willReturn(Plan::DATA_SOURCE_GHO);
-    $values = $resolver->resolveForAggregation([10 => $plan])[10];
+    $values = $resolver->$method([10 => $plan])[10];
 
     $this->assertSame(0.0, $values->get('target'));
     $this->assertSame(900000.0, $values->get('requirements'));
@@ -293,17 +294,46 @@ class PlanMetricResolverTest extends UnitTestCase {
   }
 
   /**
+   * Provides plan-row and cross-plan resolution entry points.
+   */
+  public static function resolutionMethodProvider(): array {
+    return [['resolve'], ['resolveForAggregation']];
+  }
+
+  /**
+   * Tests Full plan totals survive partial Full-only location breakdowns.
+   */
+  #[DataProvider('resolutionMethodProvider')]
+  public function testFullPlanTotalWithoutAdjustments(string $method): void {
+    $gho_query = $this->createMock(GhoFactQuery::class);
+    $resolver = $this->createResolver($this->createMock(AttachmentQuery::class), $this->createMock(AttachmentPrototypeQuery::class), $gho_query);
+    $facts = [
+      $this->mockFact('requirements', 1000000, '2026-10-01'),
+      $this->mockFact('requirements', 400000, '2026-10-01', location_id: 1),
+      $this->mockFact('requirements', 300000, '2026-10-01', location_id: 2),
+    ];
+    $gho_query->method('getFactsForPlans')->with([10])->willReturn([10 => $facts]);
+    $plan = $this->mockPlanWithGhoRevision();
+    $plan->method('getPlanDataSource')->willReturn(Plan::DATA_SOURCE_GHO);
+
+    $this->assertSame(1000000.0, $resolver->$method([10 => $plan])[10]->get('requirements'));
+  }
+
+  /**
    * Tests that conflicting values for one location remain ambiguous.
    */
-  public function testResolveGhoConflictingLocationValues(): void {
+  #[DataProvider('conflictingAggregationProvider')]
+  public function testResolveGhoConflictingLocationValues(bool $adjusted): void {
     $attachment_query = $this->createMock(AttachmentQuery::class);
     $prototype_query = $this->createMock(AttachmentPrototypeQuery::class);
     $gho_query = $this->createMock(GhoFactQuery::class);
     $resolver = $this->createResolver($attachment_query, $prototype_query, $gho_query);
 
     $facts = [
-      $this->mockFact('target', 100, '2026-10-01', location_id: 1),
-      $this->mockFact('target', 120, '2026-10-01', location_id: 1),
+      $this->mockFact('target', 100, '2026-10-01', adjusted: $adjusted, location_id: 1),
+      $this->mockFact('target', 120, '2026-10-01', adjusted: $adjusted, location_id: 1),
+      // Conflicting Adjusted data must not silently fall back to Full.
+      $this->mockFact('target', 200, '2026-10-01', location_id: 1),
     ];
     $gho_query->method('getFactsForPlans')->with([10])->willReturn([10 => $facts]);
 
@@ -312,6 +342,13 @@ class PlanMetricResolverTest extends UnitTestCase {
     $values = $resolver->resolve([10 => $plan])[10];
 
     $this->assertFalse($values->has('target'));
+  }
+
+  /**
+   * Provides conflicting Full and Adjusted aggregations.
+   */
+  public static function conflictingAggregationProvider(): array {
+    return ['full' => [FALSE], 'adjusted' => [TRUE]];
   }
 
   /**
@@ -391,15 +428,15 @@ class PlanMetricResolverTest extends UnitTestCase {
    */
   public static function ghoRevisionProvider(): array {
     return [
-      'GHO Full' => ['GHO', FALSE, 300.0],
+      'GHO plan Adjusted' => ['GHO', FALSE, 250.0],
       'GHO Adjusted' => ['GHO', TRUE, 250.0],
-      'GHO Revised Full' => ['GHU', FALSE, 9999.0],
+      'GHO Revised plan Full fallback' => ['GHU', FALSE, 9999.0],
       'GHO Revised aggregate Full fallback' => ['GHU', TRUE, 9999.0],
-      'Plan Original Full' => ['PLO', FALSE, 200.0],
+      'Plan Original plan Adjusted' => ['PLO', FALSE, 150.0],
       'Plan Original Adjusted' => ['PLO', TRUE, 150.0],
-      'Plan Revised Full zero' => ['PLR', FALSE, 0.0],
+      'Plan Revised plan Adjusted zero' => ['PLR', FALSE, 0.0],
       'Plan Revised Adjusted zero' => ['PLR', TRUE, 0.0],
-      'Auto Full' => [Plan::GHO_REVISION_AUTO, FALSE, 0.0],
+      'Auto plan Adjusted' => [Plan::GHO_REVISION_AUTO, FALSE, 0.0],
       'Auto Adjusted' => [Plan::GHO_REVISION_AUTO, TRUE, 0.0],
     ];
   }
@@ -486,15 +523,15 @@ class PlanMetricResolverTest extends UnitTestCase {
 
     $this->assertSame(0.0, $values->get('target'));
     $this->assertSame(0.0, $totals->get('target'));
-    $this->assertSame(300.0, $values->get('requirements'));
+    $this->assertSame(250.0, $values->get('requirements'));
     $this->assertSame(250.0, $totals->get('requirements'));
-    $this->assertSame(200.0, $values->get('in_need'));
+    $this->assertSame(150.0, $values->get('in_need'));
     $this->assertSame(150.0, $totals->get('in_need'));
-    $this->assertSame(100.0, $values->get('expected_reach'));
+    $this->assertSame(70.0, $values->get('expected_reach'));
     $this->assertSame(70.0, $totals->get('expected_reach'));
     $this->assertSame(1000.0, $values->get('total_population'));
     $this->assertSame(1000.0, $totals->get('total_population'));
-    $this->assertSame(70.0, $values->get('prioritized_target'));
+    $this->assertSame(50.0, $values->get('prioritized_target'));
     $this->assertSame(50.0, $totals->get('prioritized_target'));
     $this->assertSame(20.0, $values->get('funding'));
     $this->assertNull($values->get('latest_reach'));
@@ -555,7 +592,7 @@ class PlanMetricResolverTest extends UnitTestCase {
     $totals = $resolver->resolveForAggregation($plans, $source, $revision);
     foreach ([10 => $first, 11 => $second] as $id => $expected) {
       $this->assertSame($expected, $values[$id]->get('target'));
-      $this->assertSame($expected * 0.8, $totals[$id]->get('target'));
+      $this->assertSame($values[$id]->get('target'), $totals[$id]->get('target'));
       $this->assertSame(50.0, $values[$id]->get('funding'));
     }
     $this->assertSame('GHO', $plans[10]->getGhoRevision());
@@ -567,14 +604,14 @@ class PlanMetricResolverTest extends UnitTestCase {
    */
   public static function componentRevisionProvider(): array {
     return [
-      'missing revision uses Auto' => ['gho', NULL, 300.0, 300.0],
-      'obsolete inheritance option uses Auto' => ['gho', 'default', 300.0, 300.0],
-      'invalid revision uses Auto' => ['gho', 'unsupported', 300.0, 300.0],
-      'explicit GHO' => ['gho', 'GHO', 100.0, 100.0],
-      'explicit Plan Original' => ['gho', 'PLO', 200.0, 200.0],
-      'explicit Plan Revised' => ['gho', 'PLR', 300.0, 300.0],
-      'Auto overrides explicit plan choices' => ['gho', 'auto', 300.0, 300.0],
-      'inactive without a GHO source pin' => [NULL, 'PLR', 100.0, 200.0],
+      'missing revision uses Auto' => ['gho', NULL, 240.0, 240.0],
+      'obsolete inheritance option uses Auto' => ['gho', 'default', 240.0, 240.0],
+      'invalid revision uses Auto' => ['gho', 'unsupported', 240.0, 240.0],
+      'explicit GHO' => ['gho', 'GHO', 80.0, 80.0],
+      'explicit Plan Original' => ['gho', 'PLO', 160.0, 160.0],
+      'explicit Plan Revised' => ['gho', 'PLR', 240.0, 240.0],
+      'Auto overrides explicit plan choices' => ['gho', 'auto', 240.0, 240.0],
+      'inactive without a GHO source pin' => [NULL, 'PLR', 80.0, 160.0],
     ];
   }
 
