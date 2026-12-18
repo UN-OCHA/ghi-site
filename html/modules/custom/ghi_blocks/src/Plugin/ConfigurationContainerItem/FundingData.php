@@ -3,6 +3,7 @@
 namespace Drupal\ghi_blocks\Plugin\ConfigurationContainerItem;
 
 use Drupal\Component\Utility\Html;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Logger\LoggerChannelTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -18,8 +19,11 @@ use Drupal\ghi_plans\ApiObjects\PlanEntityInterface;
 use Drupal\ghi_plans\Entity\GoverningEntity;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Helpers\FinancialLabel;
+use Drupal\ghi_plans\PlanMetricResolver;
 use Drupal\ghi_plans\Traits\FtsLinkTrait;
+use Drupal\ghi_plans\ValueObject\PlanMetricValues;
 use Drupal\hpc_api\ApiObjects\ApiObjectInterface;
+use Drupal\hpc_common\Helpers\CommonHelper;
 use Drupal\hpc_common\Helpers\ThemeHelper;
 use Drupal\hpc_common\Traits\RenderArrayTrait;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -78,6 +82,18 @@ class FundingData extends ConfigurationContainerItemPluginBase {
   private $ftsLinkDisabled = FALSE;
 
   /**
+   * The plan metric resolver.
+   */
+  private PlanMetricResolver $planMetricResolver;
+
+  /**
+   * Resolved plan-wide metrics keyed by Fabric plan ID.
+   *
+   * @var array<int, \Drupal\ghi_plans\ValueObject\PlanMetricValues|null>
+   */
+  private array $planMetricValues = [];
+
+  /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition): FundingData {
@@ -86,6 +102,7 @@ class FundingData extends ConfigurationContainerItemPluginBase {
     $instance->flowSearchQuery = $instance->endpointQueryManager->createInstance('flow_search_query');
     $instance->clusterQuery = $instance->fabricQueryManager->createInstance('governing_entity');
     $instance->attachmentQuery = $instance->fabricQueryManager->createInstance('attachment');
+    $instance->planMetricResolver = $container->get('ghi_plans.plan_metric_resolver');
     return $instance;
   }
 
@@ -310,7 +327,7 @@ class FundingData extends ConfigurationContainerItemPluginBase {
     }
     switch ($property) {
       case 'current_requirements':
-        $value = $plan->getRequirements();
+        $value = $this->getPlanMetricValues($plan)?->get('requirements');
         break;
 
       case 'original_requirements':
@@ -326,11 +343,18 @@ class FundingData extends ConfigurationContainerItemPluginBase {
         break;
 
       case 'funding_gap':
-        $value = $plan->getFundingGap();
+        $metrics = $this->getPlanMetricValues($plan);
+        $requirements = $metrics?->get('requirements');
+        $funding = $metrics?->get('funding');
+        // Missing FTS funding historically counts as zero for this legacy item.
+        $value = $requirements !== NULL ? $requirements - ($funding ?? 0) : NULL;
         break;
 
       case 'funding_coverage':
-        $value = $plan->getCoverage();
+        $metrics = $this->getPlanMetricValues($plan);
+        $requirements = $metrics?->get('requirements');
+        $funding = $metrics?->get('funding');
+        $value = $requirements !== NULL && $funding !== NULL ? CommonHelper::calculateRatio($funding, $requirements) * 100 : NULL;
         break;
 
       default:
@@ -341,6 +365,43 @@ class FundingData extends ConfigurationContainerItemPluginBase {
 
     $values[$plan_id][$property] = $value;
     return $value;
+  }
+
+  /**
+   * Resolves plan-wide values independently of cluster-scoped financial data.
+   *
+   * @param \Drupal\ghi_plans\Entity\Plan $plan
+   *   The plan whose source and revision control the requirements.
+   *
+   * @return \Drupal\ghi_plans\ValueObject\PlanMetricValues|null
+   *   The resolved metrics, or NULL when no metric set is available.
+   */
+  private function getPlanMetricValues(Plan $plan): ?PlanMetricValues {
+    // Legacy financial items must use the same requirements as normalized
+    // headline figures; imported requirements can represent another scope.
+    $plan_id = $plan->getSourceId();
+    if (!array_key_exists($plan_id, $this->planMetricValues)) {
+      $values = $this->planMetricResolver->resolve([$plan_id => $plan]);
+      $this->planMetricValues[$plan_id] = $values[$plan_id] ?? NULL;
+    }
+    return $this->planMetricValues[$plan_id];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getCacheTags() {
+    $plan = $this->getContextValue('plan_object');
+    $property = $this->getDataType()['property'] ?? NULL;
+    $cluster_restrict = $this->get('cluster_restrict');
+    $raw_data = $this->getContextValue('raw_data');
+    if (!$plan instanceof Plan || !in_array($property, ['current_requirements', 'funding_gap', 'funding_coverage'], TRUE)) {
+      return parent::getCacheTags();
+    }
+    if ($this->getContextValue('entity') instanceof ApiObjectInterface || $this->getContextValue('base_object') instanceof GoverningEntity || (!empty($cluster_restrict['type']) && $cluster_restrict['type'] !== 'none') || (is_object($raw_data) && property_exists($raw_data, $property))) {
+      return parent::getCacheTags();
+    }
+    return Cache::mergeTags($plan->getCacheTags(), $this->getPlanMetricValues($plan)?->getCacheTags() ?? []);
   }
 
   /**
@@ -520,7 +581,7 @@ class FundingData extends ConfigurationContainerItemPluginBase {
     if ($value === NULL && $this->isClusterFundingDataType($data_type, $cluster_restrict)) {
       $build['#cache']['max-age'] = 0;
     }
-    return $build;
+    return $this->applyCacheTags($build);
   }
 
   /**

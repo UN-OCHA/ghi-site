@@ -4,6 +4,7 @@ namespace Drupal\Tests\ghi_blocks\Kernel;
 
 use Drupal\Core\Plugin\Context\EntityContext;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
+use Drupal\ghi_plans\PlanMetricResolver;
 use Drupal\hpc_api\Plugin\FabricQuery\IconQuery;
 use Drupal\hpc_api\Query\EndpointQuery;
 use Drupal\hpc_api\Query\FabricClient;
@@ -78,6 +79,7 @@ abstract class PlanBlockKernelTestBase extends BlockKernelTestBase {
     $container->set('plugin.manager.fabric_query_manager', $fabric_query_manager->reveal());
     $container->set('hpc_api.endpoint_query', $endpoint_query->reveal());
     $container->set('hpc_api.fabric_client', $fabric_client->reveal());
+    $container->set('ghi_plans.plan_metric_resolver', $this->createMock(PlanMetricResolver::class));
     \Drupal::setContainer($container);
 
     $this->createPlanBaseObjectType();

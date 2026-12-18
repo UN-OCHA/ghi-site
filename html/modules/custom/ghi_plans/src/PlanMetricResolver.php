@@ -49,6 +49,10 @@ class PlanMetricResolver {
   /**
    * Resolves metrics for imported plans using each plan's configured source.
    *
+   * GHO values prefer Adjusted within the selected revision, with a Full
+   * fallback per metric and location. The same requirements therefore apply
+   * to displayed figures, funding coverage and cross-plan totals.
+   *
    * @param \Drupal\ghi_plans\Entity\Plan[] $plans
    *   Plan entities keyed by Fabric plan ID.
    * @param string|null $source_override
@@ -60,7 +64,7 @@ class PlanMetricResolver {
    *   Metric sets keyed by Fabric plan ID.
    */
   public function resolve(array $plans, ?string $source_override = NULL, ?string $revision_override = NULL): array {
-    return $this->resolveBySource($plans, $source_override, FALSE, $revision_override);
+    return $this->resolveBySource($plans, $source_override, $revision_override);
   }
 
   /**
@@ -81,13 +85,13 @@ class PlanMetricResolver {
    *   Metric sets keyed by Fabric plan ID.
    */
   public function resolveForAggregation(array $plans, ?string $source_override = NULL, ?string $revision_override = NULL): array {
-    return $this->resolveBySource($plans, $source_override, TRUE, $revision_override);
+    return $this->resolve($plans, $source_override, $revision_override);
   }
 
   /**
    * Resolves metrics from the selected source.
    */
-  private function resolveBySource(array $plans, ?string $source_override, bool $for_aggregation, ?string $revision_override): array {
+  private function resolveBySource(array $plans, ?string $source_override, ?string $revision_override): array {
     // GHO pins select a revision independently of each plan. Missing or
     // obsolete settings use Auto; other sources keep the override inactive.
     if ($source_override !== Plan::DATA_SOURCE_GHO) {
@@ -101,7 +105,7 @@ class PlanMetricResolver {
       $source = $source_override ?? $plan->getPlanDataSource();
       $plans_by_source[$source][$plan_id] = $plan;
     }
-    $resolved = $this->resolvePlanData($plans_by_source[Plan::DATA_SOURCE_PLAN] ?? []) + $this->resolveGhoData($plans_by_source[Plan::DATA_SOURCE_GHO] ?? [], $for_aggregation, $revision_override);
+    $resolved = $this->resolvePlanData($plans_by_source[Plan::DATA_SOURCE_PLAN] ?? []) + $this->resolveGhoData($plans_by_source[Plan::DATA_SOURCE_GHO] ?? [], $revision_override);
     if ($source_override !== NULL) {
       // A component-level override intentionally pins every metric to one
       // source and therefore takes precedence over plan-level exceptions.
@@ -115,7 +119,7 @@ class PlanMetricResolver {
         $prioritized_plans_by_source[$source][$plan_id] = $plan;
       }
     }
-    $prioritized = $this->resolvePlanData($prioritized_plans_by_source[Plan::DATA_SOURCE_PLAN] ?? []) + $this->resolveGhoData($prioritized_plans_by_source[Plan::DATA_SOURCE_GHO] ?? [], $for_aggregation);
+    $prioritized = $this->resolvePlanData($prioritized_plans_by_source[Plan::DATA_SOURCE_PLAN] ?? []) + $this->resolveGhoData($prioritized_plans_by_source[Plan::DATA_SOURCE_GHO] ?? []);
     foreach ($prioritized as $plan_id => $prioritized_values) {
       if (isset($resolved[$plan_id])) {
         $resolved[$plan_id] = $this->mergePrioritizedMetrics($resolved[$plan_id], $prioritized_values);
@@ -182,7 +186,7 @@ class PlanMetricResolver {
   /**
    * Resolves the selected revision of plan-level GHO facts.
    */
-  private function resolveGhoData(array $plans, bool $for_aggregation, ?string $revision_override = NULL): array {
+  private function resolveGhoData(array $plans, ?string $revision_override = NULL): array {
     if (empty($plans)) {
       return [];
     }
@@ -194,7 +198,7 @@ class PlanMetricResolver {
       // are retained here because they form the total when Fabric does not
       // provide a location-neutral row.
       $facts = array_filter($facts_by_plan[$plan_id] ?? [], fn (GhoFact $fact): bool => $fact->getSectorId() === NULL && $fact->getValue() !== NULL);
-      $values = $this->selectRevisionFactValues($facts, $revision, $for_aggregation);
+      $values = $this->selectRevisionFactValues($facts, $revision);
       // Funding is authoritative in FTS even if Fabric exposes a GHO fact with
       // the same metric name. Never treat that fact as a fallback.
       unset($values['funding'], $values['outside_funding']);
@@ -213,10 +217,10 @@ class PlanMetricResolver {
    * determine availability for both plan rows and aggregates so they select
    * the same revision, with Adjusted values used only within that revision.
    */
-  private function selectRevisionFactValues(array $facts, string $revision, bool $for_aggregation): array {
+  private function selectRevisionFactValues(array $facts, string $revision): array {
     if ($revision !== Plan::GHO_REVISION_AUTO) {
       $selected_facts = array_filter($facts, fn (GhoFact $fact): bool => $fact->getRevisionState()?->getReferenceCode() === $revision);
-      return $this->selectCurrentFactValues($selected_facts, $for_aggregation);
+      return $this->selectCurrentFactValues($selected_facts, TRUE);
     }
 
     $values = [];
@@ -226,7 +230,7 @@ class PlanMetricResolver {
       $full_values = $this->selectCurrentFactValues($revision_facts, FALSE);
       $available_metrics = array_diff_key($full_values, $selected_metrics);
       $selected_metrics += $available_metrics;
-      $revision_values = $for_aggregation ? $this->selectCurrentFactValues($revision_facts, TRUE) : $full_values;
+      $revision_values = $this->selectCurrentFactValues($revision_facts, TRUE);
       $values += array_intersect_key($revision_values, $available_metrics);
     }
     return $values;
@@ -247,12 +251,13 @@ class PlanMetricResolver {
   /**
    * Selects one current plan total for each metric.
    *
-   * Individual plans use Full facts. Totals across plans prefer Adjusted facts
-   * and fall back to Full only when Adjusted is absent. An explicit Adjusted
-   * zero is therefore retained. Within that aggregation, a location-neutral
-   * row is the plan total; otherwise non-overlapping location rows are summed.
+   * Public metrics prefer Adjusted facts and fall back to Full only when
+   * Adjusted is absent. An explicit Adjusted zero is therefore retained.
+   * Full-only selection is used internally to determine revision eligibility.
+   * Within either aggregation, a location-neutral row is the plan total;
+   * otherwise non-overlapping location rows are summed.
    */
-  private function selectCurrentFactValues(array $facts, bool $for_aggregation): array {
+  private function selectCurrentFactValues(array $facts, bool $prefer_adjusted): array {
     $facts_by_metric = [];
     foreach ($facts as $fact) {
       $metric = self::normalizeMetricName($fact->getMetricName());
@@ -263,7 +268,7 @@ class PlanMetricResolver {
 
     $values = [];
     foreach ($facts_by_metric as $metric => $metric_facts) {
-      $value = $this->getLocationTotal($metric_facts, $for_aggregation);
+      $value = $this->getLocationTotal($metric_facts, $prefer_adjusted);
       if ($value !== NULL) {
         $values[$metric] = $value;
       }
@@ -274,8 +279,8 @@ class PlanMetricResolver {
   /**
    * Selects the applicable Fabric aggregation for one metric and location.
    */
-  private function selectAggregationFacts(array $facts, bool $for_aggregation): array {
-    if ($for_aggregation) {
+  private function selectAggregationFacts(array $facts, bool $prefer_adjusted): array {
+    if ($prefer_adjusted) {
       $adjusted_facts = array_filter($facts, fn (GhoFact $fact): bool => $fact->isAdjustedAggregation());
       if ($adjusted_facts) {
         return $adjusted_facts;
@@ -287,11 +292,11 @@ class PlanMetricResolver {
   /**
    * Gets a total from location-neutral or non-overlapping location facts.
    *
-   * Full plan values prefer the location-neutral total. For higher-level
-   * aggregation, an Adjusted location-neutral total is preferred; otherwise
-   * each location chooses Adjusted with a Full fallback before being summed.
+   * Full-only selection and metrics without adjustments prefer the Full plan
+   * total. Otherwise an Adjusted plan total wins, with per-location Adjusted
+   * values and Full fallbacks summed when no Adjusted plan total exists.
    */
-  private function getLocationTotal(array $facts, bool $for_aggregation): ?float {
+  private function getLocationTotal(array $facts, bool $prefer_adjusted): ?float {
     $facts_by_location = [];
     foreach ($facts as $fact) {
       $location_key = $fact->getLocationId() ?? 'plan_total';
@@ -300,19 +305,21 @@ class PlanMetricResolver {
 
     $plan_total_facts = $facts_by_location['plan_total'] ?? [];
     unset($facts_by_location['plan_total']);
-    if (!$for_aggregation && $plan_total_facts) {
+    $has_adjusted_facts = $prefer_adjusted && array_filter($facts, fn (GhoFact $fact): bool => $fact->isAdjustedAggregation());
+    // Location breakdowns can be partial even when a Full plan total exists.
+    if ($plan_total_facts && !$has_adjusted_facts) {
       return $this->getCurrentFactValue($plan_total_facts, FALSE);
     }
-    if ($for_aggregation && array_filter($plan_total_facts, fn (GhoFact $fact): bool => $fact->isAdjustedAggregation())) {
+    if ($prefer_adjusted && array_filter($plan_total_facts, fn (GhoFact $fact): bool => $fact->isAdjustedAggregation())) {
       return $this->getCurrentFactValue($plan_total_facts, TRUE);
     }
     if (empty($facts_by_location)) {
-      return $plan_total_facts ? $this->getCurrentFactValue($plan_total_facts, $for_aggregation) : NULL;
+      return $plan_total_facts ? $this->getCurrentFactValue($plan_total_facts, $prefer_adjusted) : NULL;
     }
 
     $total = 0.0;
     foreach ($facts_by_location as $location_facts) {
-      $value = $this->getCurrentFactValue($location_facts, $for_aggregation);
+      $value = $this->getCurrentFactValue($location_facts, $prefer_adjusted);
       if ($value === NULL) {
         return NULL;
       }
@@ -327,8 +334,8 @@ class PlanMetricResolver {
    * Conflicting values for the same location and date are ambiguous and cause
    * the metric to be omitted instead of silently double-counting the location.
    */
-  private function getCurrentFactValue(array $facts, bool $for_aggregation): ?float {
-    $facts = $this->selectAggregationFacts($facts, $for_aggregation);
+  private function getCurrentFactValue(array $facts, bool $prefer_adjusted): ?float {
+    $facts = $this->selectAggregationFacts($facts, $prefer_adjusted);
     if (empty($facts)) {
       return NULL;
     }
