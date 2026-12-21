@@ -19,6 +19,7 @@ use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Exceptions\InvalidAttachmentTypeException;
 use Drupal\ghi_plans\Helpers\AttachmentHelper;
 use Drupal\hpc_api\ApiObjects\Types\MetricType;
+use Drupal\hpc_api\ApiObjects\Types\RevisionState;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Prophecy\Argument;
 
@@ -996,6 +997,40 @@ class AttachmentTest extends ApiObjectTestBase {
     $this->assertEmpty($attachment->getDescription());
     $this->assertEquals(344007921, $attachment->getRequirements());
     $this->assertEquals(25, $attachment->getCoverage(86001980.25));
+  }
+
+  /**
+   * Tests that renaming Current does not fall back to original requirements.
+   */
+  #[DataProvider('revisedStateNameProvider')]
+  public function testCostAttachmentWithRenamedRevision(string $name): void {
+    $attachment = $this->getAttachmentFromFixture('financial');
+    $original_data = clone $attachment->getRawData()->attachmentFact->items[0];
+    $original_data->ValueNum = 100;
+    $revised_data = clone $original_data;
+    $revised_data->Id++;
+    $revised_data->RevisionStateId = 2;
+    $revised_data->ValueNum = 200;
+    $revised_fact = new AttachmentFact($revised_data);
+    $this->setPrivateProperty($revised_fact, 'revisionState', new RevisionState((object) [
+      'Id' => 2,
+      'Name' => $name,
+      'ReferenceCode' => 'PLR',
+    ]));
+    $facts = [new AttachmentFact($original_data), $revised_fact];
+    $values = $this->callPrivateMethod($attachment, 'extractValues', [$facts]);
+    $this->setPrivateProperty($attachment, 'values', $values);
+
+    $this->assertSame(['requirements_original' => 100.0, 'requirements_current' => 200.0], $values);
+    $this->assertSame(200.0, $attachment->getRequirements());
+    $this->assertSame(100.0, $attachment->getOriginalRequirements());
+  }
+
+  /**
+   * Provides Data Store names before and after the planned rename.
+   */
+  public static function revisedStateNameProvider(): array {
+    return [['Current'], ['PlanRevised']];
   }
 
   /**

@@ -9,6 +9,17 @@ use Drupal\hpc_api\ApiObjects\Type;
  */
 class RevisionState extends Type {
 
+  public const REFERENCE_CODE_GHO = 'GHO';
+  // The Data Store calls the revised GHO version "GHO Update".
+  public const REFERENCE_CODE_GHO_REVISED = 'GHU';
+  public const REFERENCE_CODE_PLAN_ORIGINAL = 'PLO';
+  public const REFERENCE_CODE_PLAN_REVISED = 'PLR';
+
+  /**
+   * Fields required to identify revisions independently of their display names.
+   */
+  public const GRAPHQL_ITEMS = [...parent::GRAPHQL_ITEMS, 'ReferenceCode'];
+
   /**
    * Original revision state.
    */
@@ -25,12 +36,21 @@ class RevisionState extends Type {
   private const int GHO = 3;
 
   /**
+   * Gets the stable revision reference code supplied by Fabric.
+   */
+  public function getReferenceCode(): ?string {
+    return $this->getRawData()->ReferenceCode ?? NULL;
+  }
+
+  /**
    * Get the machine name of the revision state.
    *
    * @return string
    *   The machine name of the revision state.
    */
   public function getMachineName() {
+    // Attachment value keys such as requirements_current are a legacy contract;
+    // changing the API name from Current to PlanRevised must not rename them.
     return match ($this->id()) {
       self::PLAN_ORIGINAL => 'original',
       self::CURRENT => 'current',

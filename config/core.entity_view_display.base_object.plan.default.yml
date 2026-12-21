@@ -21,6 +21,7 @@ dependencies:
     - field.field.base_object.plan.field_original_id
     - field.field.base_object.plan.field_plan_caseload
     - field.field.base_object.plan.field_plan_data_source
+    - field.field.base_object.plan.field_plan_gho_revision
     - field.field.base_object.plan.field_plan_prioritized_source
     - field.field.base_object.plan.field_plan_cluster_type
     - field.field.base_object.plan.field_plan_coordinator
@@ -213,6 +214,13 @@ content:
     settings: {  }
     third_party_settings: {  }
     weight: 13
+    region: content
+  field_plan_gho_revision:
+    type: list_default
+    label: above
+    settings: {  }
+    third_party_settings: {  }
+    weight: 14
     region: content
   field_plan_cluster_type:
     type: list_default

@@ -119,20 +119,12 @@ class PlanOverviewQuery extends FabricQueryBase {
       return;
     }
 
-    // Resolve Full values for displayed plan rows and map markers.
+    // Rows, map markers and totals share Adjusted values with a Full fallback,
+    // including the requirements used to calculate funding coverage.
     $metrics_by_plan = $this->planMetricResolver->resolve($plan_objects);
 
-    // Country Module values do not have a separate aggregation dimension.
-    // Re-resolve plans whose general or prioritized source uses GHO so every
-    // GHO contribution follows the Adjusted aggregation rules.
-    $aggregate_metrics_by_plan = $metrics_by_plan;
-    $gho_plan_objects = array_filter($plan_objects, fn (Plan $plan): bool => $plan->getPlanDataSource() === Plan::DATA_SOURCE_GHO || $plan->getEffectivePrioritizedDataSource() === Plan::DATA_SOURCE_GHO);
-    if ($gho_plan_objects) {
-      $aggregate_metrics_by_plan = array_replace($aggregate_metrics_by_plan, $this->planMetricResolver->resolveForAggregation($gho_plan_objects));
-    }
-
-    // Preserve remote dependencies hidden behind both normalized value sets.
-    foreach (array_merge($metrics_by_plan, $aggregate_metrics_by_plan) as $metrics) {
+    // Preserve remote dependencies hidden behind the normalized values.
+    foreach ($metrics_by_plan as $metrics) {
       $this->setCacheTags($metrics->getCacheTags());
     }
 
@@ -142,10 +134,7 @@ class PlanOverviewQuery extends FabricQueryBase {
         'plan' => $plan,
         'metrics' => $metrics_by_plan[$plan_id],
       ]);
-      $this->aggregatePlans[$plan_id] = new PlanOverviewPlan((object) [
-        'plan' => $plan,
-        'metrics' => $aggregate_metrics_by_plan[$plan_id],
-      ]);
+      $this->aggregatePlans[$plan_id] = $this->plans[$plan_id];
     }
   }
 
@@ -263,8 +252,7 @@ class PlanOverviewQuery extends FabricQueryBase {
   /**
    * Gets aggregate-ready values for the visible plans included in the GHO.
    *
-   * Plan rows and map markers continue using getGhoPlans(), which exposes Full
-   * GHO values. This parallel set is reserved for cross-plan totals.
+   * Plan rows, map markers and cross-plan totals use the same resolved values.
    *
    * @return \Drupal\ghi_plans\ApiObjects\Partials\PlanOverviewPlan[]
    *   Aggregate-ready plans keyed by plan ID.

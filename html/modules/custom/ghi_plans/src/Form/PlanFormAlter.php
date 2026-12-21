@@ -35,6 +35,7 @@ class PlanFormAlter {
       'field_operations_category',
       'field_plan_caseload',
       'field_plan_data_source',
+      'field_plan_gho_revision',
       'field_plan_prioritized_source',
       'field_plan_document_link',
       'field_plan_type_label_override',
@@ -50,7 +51,22 @@ class PlanFormAlter {
     }
 
     if (isset($form['field_plan_prioritized_source']['widget'])) {
-      $form['field_plan_prioritized_source']['widget']['#empty_option'] = t('Use plan metric source');
+      // Field widgets use _none to clear a value. #empty_option would add a
+      // second empty choice instead of relabeling the inheritance option.
+      $form['field_plan_prioritized_source']['widget']['#options']['_none'] = t('Use plan metric source');
+    }
+
+    if (isset($form['field_plan_gho_revision'])) {
+      // GHO-pinned components select their own revision, so this setting is
+      // relevant only when a plan-level metric source uses GHO.
+      $form['field_plan_gho_revision']['#states']['visible'] = [
+        [':input[name="field_plan_data_source"]' => ['value' => 'gho']],
+        'or',
+        [':input[name="field_plan_prioritized_source"]' => ['value' => 'gho']],
+      ];
+      // Existing empty fields receive the Auto default below, so the
+      // widget's required-field placeholder is not a valid additional choice.
+      unset($form['field_plan_gho_revision']['widget']['#options']['_none']);
     }
 
     // Check for required fields with unset values, extract the default value

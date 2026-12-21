@@ -6,6 +6,7 @@
  */
 
 use Drupal\Component\Utility\Unicode;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\ghi_base_objects\ApiObjects\Country;
 use Drupal\ghi_base_objects\Helpers\BaseObjectHelper;
@@ -82,6 +83,65 @@ function ghi_plans_views_data_alter(array &$data): void {
       'id' => 'plan_prioritized_source',
     ],
   ];
+  $data['base_object']['plan_gho_revision'] = [
+    'title' => t('GHO data revision'),
+    'help' => t('Filters the configured revision for plans with GHO-backed metrics, including Auto defaults for plans with no saved revision.'),
+    'filter' => [
+      'id' => 'plan_gho_revision',
+    ],
+  ];
+}
+
+/**
+ * Implements hook_form_views_exposed_form_alter().
+ */
+function ghi_plans_form_views_exposed_form_alter(array &$form, FormStateInterface $form_state): void {
+  $view = $form_state->get('view');
+  if ($view->id() !== 'base_objects' || $view->current_display !== 'plan') {
+    return;
+  }
+  $form['original_id']['#size'] = 8;
+  $form['year']['#size'] = 4;
+}
+
+/**
+ * Implements hook_preprocess_views_view_field().
+ */
+function ghi_plans_preprocess_views_view_field(array &$variables): void {
+  if ($variables['view']->id() !== 'base_objects') {
+    return;
+  }
+  $field = $variables['field'];
+  $field_id = $field->options['id'];
+  if (!in_array($field_id, ['field_plan_data_source', 'effective_plan_prioritized_source'], TRUE)) {
+    return;
+  }
+  $plan = $field->getEntity($variables['row']);
+  if (!$plan instanceof Plan) {
+    return;
+  }
+  $source = $field_id === 'field_plan_data_source' ? $plan->getPlanDataSource() : $plan->getEffectivePrioritizedDataSource();
+  if ($source !== Plan::DATA_SOURCE_GHO) {
+    return;
+  }
+
+  // Keep the existing source/inheritance label and table width. The revision
+  // describes the saved selection; Auto can resolve differently per metric.
+  $build = [
+    'source' => ['#markup' => $variables['output']],
+    'revision' => [
+      '#type' => 'container',
+      'label' => [
+        '#type' => 'html_tag',
+        '#tag' => 'small',
+        '#attributes' => ['class' => ['plan-metric-source__revision']],
+        '#value' => Plan::getGhoRevisionOptions()[$plan->getGhoRevision()],
+      ],
+    ],
+    '#attached' => ['library' => ['ghi_plans/ghi_plans.admin.plan_metric_source']],
+  ];
+  CacheableMetadata::createFromObject($plan)->applyTo($build);
+  $variables['output'] = $build;
 }
 
 /**
