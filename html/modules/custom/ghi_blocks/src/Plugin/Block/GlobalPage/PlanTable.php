@@ -8,6 +8,7 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\Context\ContextDefinition;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\ghi_blocks\Interfaces\FrontendTableBlockInterface;
@@ -160,6 +161,8 @@ class PlanTable extends GHIBlockBase implements FrontendTableBlockInterface, HPC
 
     $header = [];
     if ($export) {
+      // The spreadsheet may be shared publicly even if an editor downloads it.
+      $anonymous = new AnonymousUserSession();
       $header['plan_id'] = $this->t('Plan ID');
     }
 
@@ -359,7 +362,7 @@ class PlanTable extends GHIBlockBase implements FrontendTableBlockInterface, HPC
         ];
         $section = $plan_entity ? $this->sectionManager->loadSectionForBaseObject($plan_entity) : NULL;
         $rows[$plan->id()]['link_ha'] = [
-          'data' => $section ? 'https://humanitarianaction.info' . $section->toUrl()->toString() : NULL,
+          'data' => $section?->isPublished() && $section->access('view', $anonymous) ? 'https://humanitarianaction.info' . $section->toUrl()->toString() : NULL,
         ];
         $rows[$plan->id()]['link_fts'] = [
           'data' => $plan_entity?->toUrl('fts_summary'),

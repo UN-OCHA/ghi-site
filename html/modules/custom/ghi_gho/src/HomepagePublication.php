@@ -99,8 +99,36 @@ class HomepagePublication {
    */
   public function getEffectiveYear(?CacheableMetadata $cacheability = NULL): ?int {
     $block = $this->getDefaultBlock($cacheability);
-    if (!$block || !$this->entityTypeManager->hasDefinition('node')) {
+    if (!$block) {
       return NULL;
+    }
+    return $this->resolveDisplayedYear($block['year'], $this->getPublishedYears($cacheability));
+  }
+
+  /**
+   * Applies the same fallback to saved and previewed homepage settings.
+   *
+   * @param int $default_year
+   *   The configured year, or zero to use the latest published homepage.
+   * @param int[] $published_years
+   *   Published homepage years keyed by year.
+   *
+   * @return int|null
+   *   The displayed year, or NULL if no homepage is published.
+   */
+  public function resolveDisplayedYear(int $default_year, array $published_years): ?int {
+    return $published_years[$default_year] ?? ($published_years ? max($published_years) : NULL);
+  }
+
+  /**
+   * Gets published homepage years for display and publication previews.
+   *
+   * @return int[]
+   *   Published years keyed by year.
+   */
+  public function getPublishedYears(?CacheableMetadata $cacheability = NULL): array {
+    if (!$this->entityTypeManager->hasDefinition('node')) {
+      return [];
     }
     // Include the list tag even when no container is published, so publishing
     // the first container invalidates an empty cached Operations menu.
@@ -116,7 +144,7 @@ class HomepagePublication {
         $years[$year] = $year;
       }
     }
-    return $years[$block['year']] ?? ($years ? max($years) : NULL);
+    return $years;
   }
 
 }

@@ -79,6 +79,7 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
    */
   public function testCoordinatedPublication(): void {
     $this->drupalGet('/admin/content/gho-years/2027/publish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__outcome', 'The frontpage and Operations menu will stay on 2026.');
     $this->assertSession()->checkboxNotChecked('change_homepage_status');
     $this->assertSession()->checkboxNotChecked('make_default');
     $this->submitForm(['make_default' => 1, 'revision_log' => 'Invalid default.'], 'Publish');
@@ -106,8 +107,8 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
     $this->assertStringContainsString('Changed the frontpage default year to 2027.', $this->loadYear()->getRevisionLogMessage());
 
     $this->drupalGet('/admin/content/gho-years/2027/unpublish');
-    $this->assertSession()->pageTextContains('The frontpage is configured to default to 2027.');
-    $this->assertSession()->pageTextContains('falls back to the latest published container');
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__group--frontpage', 'Frontpage default year 2027');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__outcome', 'The frontpage and Operations menu will stay on 2027.');
     $this->assertSession()->checkboxNotChecked('change_homepage_status');
     $this->assertSession()->fieldValueEquals('replacement_year', '');
     $this->submitForm(['revision_log' => 'Leave homepage choices unchanged.'], 'Unpublish');
@@ -144,13 +145,7 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
     $this->assertSame(2026, $this->loadDefaultYear());
 
     $this->drupalGet('/admin/content/gho-years/2027/publish');
-    $variant = PageVariant::load('homepage_test');
-    $components = $variant->getVariantPlugin()->getSections()[0]->getComponents();
-    $component = reset($components);
-    $configuration = $component->get('configuration');
-    $configuration['hpc']['year'] = 2025;
-    $component->setConfiguration($configuration);
-    $variant->save();
+    $this->saveDefaultYear(2025);
     $this->submitForm(['revision_log' => 'Default changed elsewhere.'], 'Publish');
     $this->assertSession()->pageTextContains('The homepage settings have changed.');
     $this->assertFalse($this->loadYear()->isPublished());
@@ -166,10 +161,69 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
     $this->drupalGet('/admin/content/gho-years/2027/publish');
     $this->assertTrue($this->getSession()->getPage()->findField('change_homepage_status')->hasAttribute('disabled'));
     $this->assertTrue($this->getSession()->getPage()->findField('make_default')->hasAttribute('disabled'));
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__group--frontpage .gin-status--danger', '2025');
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__group--frontpage', 'Currently showing 2026 because no published homepage is available for 2025.');
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__group--frontpage', 'You do not have permission to make this year the frontpage default.');
     $this->submitForm(['revision_log' => 'Only permitted GHO action.'], 'Publish');
     $this->assertTrue($this->loadYear()->isPublished());
     $this->assertFalse($this->loadHomepage()->isPublished());
     $this->assertSame(2025, $this->loadDefaultYear());
+  }
+
+  /**
+   * Tests that only changes affecting the selected fallback require review.
+   */
+  public function testConcurrentFallbackChanges(): void {
+    $this->loadYear()->setPublished()->save();
+    $this->loadHomepage()->setPublished()->save();
+    $this->saveDefaultYear(2027);
+    $url = '/admin/content/gho-years/2027/unpublish';
+    $this->drupalGet($url);
+    $this->submitForm(['change_homepage_status' => 1], 'Unpublish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__outcome', 'The frontpage and Operations menu will show 2026.');
+
+    // Another editor withdraws the only fallback while the form is open.
+    $this->loadHomepage(2026)->setUnpublished()->save();
+    $this->submitForm(['revision_log' => 'Withdraw both.'], 'Unpublish');
+    $this->assertSession()->pageTextContains('The homepage settings have changed.');
+    $this->assertTrue($this->loadYear()->isPublished());
+    $this->assertTrue($this->loadHomepage()->isPublished());
+    $this->assertSame(2027, $this->loadDefaultYear());
+
+    // The chosen replacement may also disappear while the editor intends
+    // to leave the current homepage published.
+    $this->loadHomepage(2026)->setPublished()->save();
+    $this->drupalGet($url);
+    $this->loadHomepage(2026)->setUnpublished()->save();
+    $this->submitForm(['replacement_year' => '2026', 'revision_log' => 'Change the default.'], 'Unpublish');
+    $this->assertSession()->pageTextContains('The homepage settings have changed.');
+    $this->assertTrue($this->loadYear()->isPublished());
+    $this->assertSame(2027, $this->loadDefaultYear());
+
+    // A GHO-only withdrawal leaves the 2027 homepage in place, so changes
+    // to other years do not invalidate this decision.
+    $this->drupalGet($url);
+    $this->loadHomepage(2026)->setPublished()->save();
+    $this->submitForm(['revision_log' => 'Withdraw the GHO only.'], 'Unpublish');
+    $this->assertFalse($this->loadYear()->isPublished());
+    $this->assertTrue($this->loadHomepage()->isPublished());
+
+    // Publishing a newer homepage can also change the automatic fallback
+    // when the editor leaves all homepage options unchecked.
+    $this->loadHomepage()->setUnpublished()->save();
+    $url = '/admin/content/gho-years/2027/publish';
+    $this->drupalGet($url);
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__outcome', 'will stay on 2026.');
+    Node::create(['type' => 'homepage', 'title' => '2028', 'field_year' => 2028, 'status' => TRUE])->save();
+    $this->submitForm(['revision_log' => 'Publish the GHO only.'], 'Publish');
+    $this->assertSession()->pageTextContains('The homepage settings have changed.');
+    $this->assertFalse($this->loadYear()->isPublished());
+
+    $this->drupalGet($url);
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__outcome', 'will stay on 2028.');
+    $this->submitForm(['revision_log' => 'Reviewed the new fallback.'], 'Publish');
+    $this->assertTrue($this->loadYear()->isPublished());
+    $this->assertFalse($this->loadHomepage()->isPublished());
   }
 
   /**
@@ -178,6 +232,7 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
   public function testDefaultOnlyAndMissingHomepage(): void {
     $this->loadHomepage()->setPublished()->save();
     $this->drupalGet('/admin/content/gho-years/2027/publish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__outcome', 'The frontpage and Operations menu will stay on 2026.');
     $this->assertSession()->fieldNotExists('change_homepage_status');
     $this->assertSession()->checkboxNotChecked('make_default');
     $this->submitForm(['make_default' => 1, 'revision_log' => 'Use existing published homepage.'], 'Publish');
@@ -189,13 +244,54 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
 
     GhoYear::create(['year' => 2028])->save();
     $this->drupalGet('/admin/content/gho-years/2028', ['query' => ['view' => 'frontpage']]);
-    $this->assertSession()->elementTextContains('css', '.ghi-gho-frontpage', 'No unique homepage container was found for 2028.');
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-frontpage', 'No homepage container was found for 2028.');
     $this->drupalGet('/admin/content/gho-years/2028/publish');
+    $this->assertSession()->elementTextNotContains('css', '.ghi-gho-confirm__group--frontpage', 'Currently showing');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__outcome', 'The frontpage and Operations menu will stay on 2026.');
     $this->assertSession()->fieldNotExists('change_homepage_status');
     $this->assertSession()->fieldNotExists('make_default');
     $this->submitForm(['revision_log' => 'GHO without a homepage.'], 'Publish');
     $this->container->get('entity_type.manager')->getStorage('gho_year')->resetCache();
     $this->assertTrue(GhoYear::load(2028)->isPublished());
+  }
+
+  /**
+   * Tests fallback changes and withdrawing the final published container.
+   */
+  public function testConfirmationOutcomeFallbacks(): void {
+    $this->saveDefaultYear(0);
+    GhoYear::create(['year' => 2026])->save();
+    $this->drupalGet('/admin/content/gho-years/2026/publish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__group--frontpage .gin-status', 'Latest published homepage container');
+    $this->assertSession()->elementTextNotContains('css', '.ghi-gho-confirm__group--frontpage', 'Currently showing');
+    $this->submitForm(['make_default' => 1], 'Publish');
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__outcome', 'will no longer switch to the latest published homepage automatically.');
+    $this->assertSame(0, $this->loadDefaultYear());
+
+    $this->saveDefaultYear(2027);
+    $this->drupalGet('/admin/content/gho-years/2027/publish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__group--frontpage .gin-status', '2027');
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__group--frontpage', 'Currently showing 2026 because the 2027 homepage is unpublished.');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__outcome', 'The frontpage and Operations menu will stay on 2026.');
+    // Rebuilding after validation must reflect submitted choices without
+    // changing the saved publication state or configured default.
+    $this->submitForm(['change_homepage_status' => 1], 'Publish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__result h2', 'After publishing');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__result .ghi-gho-confirm__effect', 'Eligible GHO plans and figures will become public.');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__effect + .ghi-gho-confirm__outcome', 'The frontpage and Operations menu will show 2027.');
+    $this->assertSession()->elementTextContains('css', '.ghi-gho-confirm__group--frontpage', 'Currently showing 2026 because the 2027 homepage is unpublished.');
+    $this->assertFalse($this->loadHomepage()->isPublished());
+
+    $this->loadYear()->setPublished()->save();
+    $this->loadHomepage()->setPublished()->save();
+    $this->loadHomepage(2026)->setUnpublished()->save();
+    $this->drupalGet('/admin/content/gho-years/2027/unpublish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__result h2', 'After unpublishing');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__result .ghi-gho-confirm__effect', 'GHO-backed plans and figures for this year will no longer be public.');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__effect + .ghi-gho-confirm__outcome', 'The frontpage and Operations menu will stay on 2027.');
+    $this->submitForm(['change_homepage_status' => 1], 'Unpublish');
+    $this->assertSession()->elementTextEquals('css', '.ghi-gho-confirm__outcome', 'No published homepage container will be available for the frontpage or Operations menu.');
+    $this->assertTrue($this->loadHomepage()->isPublished());
   }
 
   /**
@@ -236,13 +332,7 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
     $this->assertSession()->pageTextContains('The homepage settings have changed.');
     $this->assertFalse($this->loadHomepage()->isPublished());
 
-    $variant = PageVariant::load('homepage_test');
-    $components = $variant->getVariantPlugin()->getSections()[0]->getComponents();
-    $component = reset($components);
-    $configuration = $component->get('configuration');
-    $configuration['hpc']['year'] = 2027;
-    $component->setConfiguration($configuration);
-    $variant->save();
+    $this->saveDefaultYear(2027);
     $this->drupalGet($url, $options);
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__configured', '2027');
     $this->assertSession()->elementTextEquals('css', '.ghi-gho-frontpage__displayed', '2026');
@@ -283,11 +373,24 @@ class GhoHomepagePublicationTest extends BrowserTestBase {
   /**
    * Loads the current homepage without a stale entity cache.
    */
-  private function loadHomepage(): Node {
+  private function loadHomepage(int $year = 2027): Node {
     $storage = $this->container->get('entity_type.manager')->getStorage('node');
     $storage->resetCache();
-    $nodes = $storage->loadByProperties(['type' => 'homepage', 'field_year' => 2027]);
+    $nodes = $storage->loadByProperties(['type' => 'homepage', 'field_year' => $year]);
     return reset($nodes);
+  }
+
+  /**
+   * Updates the saved frontpage default on the current layout component.
+   */
+  private function saveDefaultYear(int $year): void {
+    $variant = PageVariant::load('homepage_test');
+    $components = $variant->getVariantPlugin()->getSection(0)->getComponents();
+    $component = reset($components);
+    $configuration = $component->get('configuration');
+    $configuration['hpc']['year'] = $year;
+    $component->setConfiguration($configuration);
+    $variant->save();
   }
 
   /**

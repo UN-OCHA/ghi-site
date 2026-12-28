@@ -82,57 +82,84 @@
   color: var(--gin-color-text-light, #555);
 }
 
-.ghi-gho-confirm__effect {
-  margin-block: 0 1.5rem;
+.ghi-gho-publication-form .form-item--revision-log {
+  margin-block: 1rem 1.5rem;
 }
 
-.ghi-gho-confirm__options {
-  margin-block: 1.5rem;
-  border: 1px solid var(--gin-border-color, #d4d4d8);
-  border-radius: 0.75rem;
-  background: var(--gin-bg-layer, #fff);
-}
-
-.ghi-gho-confirm__options > h2 {
-  margin: 1.25rem 1.25rem 0.5rem;
-  font-size: 1.125rem;
-}
-
-.ghi-gho-confirm__options > p {
-  margin: 0 0 1.25rem;
-  padding-inline: 1.25rem;
-  color: var(--gin-color-text-light, #555);
-  font-size: 0.875rem;
-}
-
-.ghi-gho-confirm__group {
-  padding: 1.25rem;
+.ghi-gho-confirm__options.fieldset {
+  margin-block: 1.5rem 0;
+  padding: 1rem 0 0;
+  border: 0;
   border-block-start: 1px solid var(--gin-border-color, #d4d4d8);
 }
 
+.ghi-gho-confirm__options > .fieldset__legend .fieldset__label {
+  text-transform: none;
+  color: var(--gin-color-title, #222330);
+  font-size: 1rem;
+  line-height: 1.5;
+  margin-block: 0 0.75rem;
+}
+
+.ghi-gho-confirm__options > .fieldset__wrapper {
+  display: grid;
+  margin: 0;
+}
+
+.ghi-gho-confirm__group + .ghi-gho-confirm__group {
+  margin-block-start: 0.75rem;
+}
+
 .ghi-gho-confirm__group > .form-item {
-  margin-block: 0 1rem;
+  margin-block: 0 0.5rem;
 }
 
 .ghi-gho-confirm__group > :last-child {
   margin-block-end: 0;
 }
 
-.ghi-gho-confirm__group .form-type--item {
-  color: var(--gin-color-text-light, #555);
-  font-size: 0.875rem;
+.ghi-gho-confirm__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--gin-font-size-s, 0.875rem);
 }
 
-.ghi-gho-confirm__group .form-type--item > label {
-  display: inline;
-  margin-inline-end: 0.5rem;
+.ghi-gho-confirm__summary > .form-item__label {
+  margin: 0;
   font-size: inherit;
 }
 
-.ghi-gho-confirm__warning {
-  margin-block: 1rem;
-  padding-inline-start: 0.75rem;
-  border-inline-start: 3px solid var(--gin-color-warning, #b67700);
+.ghi-gho-confirm__summary > .gin-status {
+  font-size: inherit;
+}
+
+.ghi-gho-confirm__summary > .form-item__description {
+  flex-basis: 100%;
+  margin-block-start: 0;
+}
+
+.ghi-gho-confirm__result {
+  margin-block-start: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--gin-border-color, #d4d4d8);
+}
+
+.ghi-gho-confirm__result > h2 {
+  margin: 0;
+  color: var(--gin-color-title, #222330);
+  font-size: 1rem;
+  font-weight: var(--gin-font-weight-semibold, 600);
+  line-height: 1.5;
+}
+
+.ghi-gho-confirm__result > .ghi-gho-confirm__effect,
+.ghi-gho-confirm__result > .ghi-gho-confirm__outcome {
+  margin: 0.25rem 0 0;
+  color: var(--gin-color-text, #222330);
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .ghi-gho-heading {
