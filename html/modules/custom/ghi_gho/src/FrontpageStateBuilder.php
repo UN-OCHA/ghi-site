@@ -38,7 +38,7 @@ class FrontpageStateBuilder {
       'container_published' => $homepage?->isPublished() ?? FALSE,
       'container_description' => (string) ($homepage
         ? ($homepage->isPublished() ? $this->t('This year is available in the homepage year switcher.') : $this->t('This year is hidden from the homepage year switcher.'))
-        : $this->t('No unique homepage container was found for @year.', ['@year' => $year->label()])),
+        : $this->t('No homepage container was found for @year.', ['@year' => $year->label()])),
       'configured_year' => (string) ($block ? ($block['year'] ?: $this->t('Latest published year')) : $this->t('Unavailable')),
       'displayed_year' => (string) ($block ? ($displayed ?: $this->t('No published homepage container')) : $this->t('Unavailable')),
       'operations_year' => (string) ($block ? ($displayed ?: $this->t('No published homepage container')) : $this->t('Unavailable')),

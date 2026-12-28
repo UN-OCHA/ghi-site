@@ -20,6 +20,7 @@ use Drupal\ghi_plans\Plugin\FabricQuery\PlanQuery;
 use Drupal\hpc_api\ApiObjects\Types\PlanType;
 use Drupal\hpc_api\Query\EndpointQueryManager;
 use Drupal\hpc_api\Query\FabricQueryManager;
+use Drupal\user\Entity\Role;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -56,7 +57,9 @@ class AdjustedPlanMetricsTest extends PlanBlockKernelTestBase {
         'config' => ['data_type' => $type],
       ], $context);
       $this->assertSame($expected, $item->getValue());
-      $this->assertContains('plan_id:10', $item->getRenderArray()['#cache']['tags']);
+      $tags = $item->getRenderArray()['#cache']['tags'];
+      $this->assertContains('plan_id:10', $tags);
+      $this->assertContains('gho_year_list', $tags);
     }
 
     $trends = $this->createBlockPlugin('plan_caseload_trends_table', [], $contexts);
@@ -68,6 +71,72 @@ class AdjustedPlanMetricsTest extends PlanBlockKernelTestBase {
     $this->assertSame(400.0, $rows[0]['target']);
     $this->assertSame(250.0, $rows[0]['prioritized_target']);
     $this->assertSame(300000.0, $rows[0]['prioritized_requirements']);
+  }
+
+  /**
+   * Tests publication invalidates cached legacy figures in both directions.
+   */
+  #[DataProvider('publicationStatusProvider')]
+  public function testLegacyHeadlineCacheInvalidation(bool $published): void {
+    [$contexts] = $this->createPlanMetricsFixture(600000.0);
+    $year = GhoYear::load(2027);
+    if (!$published) {
+      $year->setUnpublished()->save();
+    }
+    $this->config('hpc_api.settings')->set('cache_lifetime', 3600)->save();
+    // A normalized figure in the same block would mask missing cache tags.
+    $block = $this->createBlockPlugin('plan_headline_figures', [
+      'key_figures' => [
+        'items' => [
+          ['id' => 0, 'item_type' => 'item_group', 'config' => ['label' => 'Funding']],
+          ['id' => 1, 'pid' => 0, 'item_type' => 'funding_data', 'config' => ['data_type' => 'current_requirements']],
+        ],
+      ],
+    ], $contexts);
+    $build = $block->doBuildContent();
+    $this->assertEquals($published ? 600000 : 0, $build[0]['#tabs'][0]['items']['#items'][0][0]['content']['#value']);
+    $key = $block->getCacheKey($this->callPrivateMethod($block, 'getContentCacheKeyParts'), NULL, 'doBuildContent');
+    $cache = $this->container->get('cache.default');
+    $this->assertNotFalse($cache->get($key));
+
+    $published ? $year->setUnpublished() : $year->setPublished();
+    $year->save();
+    $this->assertFalse($cache->get($key));
+  }
+
+  /**
+   * Provides the initial status for each publication transition.
+   */
+  public static function publicationStatusProvider(): array {
+    return [
+      'withdraw published figures' => [TRUE],
+      'publish previously hidden figures' => [FALSE],
+    ];
+  }
+
+  /**
+   * Tests that public exports only link to publicly accessible operations.
+   */
+  public function testDownloadOperationLink(): void {
+    [$contexts, $overview] = $this->createPlanMetricsFixture(600000.0);
+    $section = $contexts['node']->getContextValue();
+    $section->setUnpublished()->save();
+    $table = $this->createBlockPlugin('global_plan_table', [], [
+      'year' => new Context(new ContextDefinition('string'), '2027'),
+    ]);
+    $this->setPrivateProperty($table, 'queryHandlers', ['plans_overview' => $overview]);
+    $row = $table->buildDownloadData()['rows'][10];
+    $this->assertSame(600000, $row['requirements']['data-raw-value']);
+    $this->assertNull($row['link_ha']['data']);
+
+    $anonymous = Role::load('anonymous') ?? Role::create(['id' => 'anonymous', 'label' => 'Anonymous']);
+    $anonymous->grantPermission('access content')->save();
+    $section->setPublished()->save();
+    $this->assertSame('https://humanitarianaction.info' . $section->toUrl()->toString(), $table->buildDownloadData()['rows'][10]['link_ha']['data']);
+
+    $anonymous->revokePermission('access content')->save();
+    $this->container->get('entity_type.manager')->getAccessControlHandler('node')->resetCache();
+    $this->assertNull($table->buildDownloadData()['rows'][10]['link_ha']['data']);
   }
 
   /**

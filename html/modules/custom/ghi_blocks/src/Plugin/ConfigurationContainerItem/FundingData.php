@@ -20,6 +20,7 @@ use Drupal\ghi_plans\Entity\GoverningEntity;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\Helpers\FinancialLabel;
 use Drupal\ghi_plans\PlanMetricResolver;
+use Drupal\ghi_plans\PlanPublication;
 use Drupal\ghi_plans\Traits\FtsLinkTrait;
 use Drupal\ghi_plans\ValueObject\PlanMetricValues;
 use Drupal\hpc_api\ApiObjects\ApiObjectInterface;
@@ -401,7 +402,8 @@ class FundingData extends ConfigurationContainerItemPluginBase {
     if ($this->getContextValue('entity') instanceof ApiObjectInterface || $this->getContextValue('base_object') instanceof GoverningEntity || (!empty($cluster_restrict['type']) && $cluster_restrict['type'] !== 'none') || (is_object($raw_data) && property_exists($raw_data, $property))) {
       return parent::getCacheTags();
     }
-    return Cache::mergeTags($plan->getCacheTags(), $this->getPlanMetricValues($plan)?->getCacheTags() ?? []);
+    // A draft year returns no metrics, but publishing it must refresh the item.
+    return Cache::mergeTags(PlanPublication::CACHE_TAGS, $plan->getCacheTags(), $this->getPlanMetricValues($plan)?->getCacheTags() ?? []);
   }
 
   /**

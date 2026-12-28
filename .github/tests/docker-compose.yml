@@ -84,8 +84,8 @@ services:
   browser:
     hostname: ghi-test-browser
     container_name: ghi-test-browser
-    # image: seleniarm/standalone-chromium:103.0
-    image: selenium/standalone-chrome:103.0
+    # Gin uses :has() to initialize dropbutton menus.
+    image: selenium/standalone-chromium:138.0
     shm_size: 2gb
     volumes:
       # Workaround to avoid the browser crashing inside a docker container
