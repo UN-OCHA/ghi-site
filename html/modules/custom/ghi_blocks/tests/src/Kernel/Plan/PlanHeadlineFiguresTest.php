@@ -11,10 +11,12 @@ use Drupal\ghi_blocks\Interfaces\ConfigurableTableBlockInterface;
 use Drupal\ghi_blocks\Interfaces\ConfigValidationInterface;
 use Drupal\ghi_blocks\Interfaces\MultiStepFormBlockInterface;
 use Drupal\ghi_blocks\Plugin\Block\Plan\PlanHeadlineFigures;
+use Drupal\ghi_plans\ApiObjects\Attachments\Attachment;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\ghi_plans\PlanMetricResolver;
 use Drupal\ghi_plans\Plugin\EndpointQuery\FlowSearchQuery;
 use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentQuery;
+use Drupal\ghi_plans\Plugin\FabricQuery\AttachmentPrototypeQuery;
 use Drupal\ghi_plans\Plugin\FabricQuery\GoverningEntityQuery;
 use Drupal\ghi_plans\ValueObject\PlanMetricValues;
 use Drupal\hpc_api\Query\EndpointQueryManager;
@@ -633,6 +635,42 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
     $conf = $plugin->getBlockConfig();
     $plugin->fixConfigErrors();
     $this->assertEquals($conf, $plugin->getBlockConfig());
+  }
+
+  /**
+   * Tests preview errors for figures using another plan's attachment.
+   */
+  public function testCrossPlanAttachmentLabels(): void {
+    $attachment = $this->prophesize(Attachment::class);
+    $attachment->getPlanId()->willReturn(1505);
+    $query = $this->prophesize(AttachmentQuery::class);
+    $query->getAttachment(123)->willReturn($attachment->reveal());
+    $manager = $this->prophesize(FabricQueryManager::class);
+    $manager->hasDefinition(Argument::any())->willReturn(FALSE);
+    $manager->createInstance('attachment')->willReturn($query->reveal());
+    $manager->createInstance('attachment_prototype')->willReturn($this->prophesize(AttachmentPrototypeQuery::class)->reveal());
+    $this->container->set('plugin.manager.fabric_query_manager', $manager->reveal());
+
+    $figure = [
+      'attachment' => ['attachment_id' => 123],
+      'data_point' => [
+        'data_points' => [['metric_type' => 'cumulative_reach']],
+        'label' => '',
+      ],
+    ];
+    $labeled_figure = $figure;
+    $labeled_figure['data_point']['label'] = '% People Reached';
+    $plugin = $this->createBlockPlugin('plan_headline_figures', [
+      'key_figures' => [
+        'items' => [
+          ['id' => 0, 'item_type' => 'attachment_data', 'config' => $figure],
+          ['id' => 1, 'item_type' => 'attachment_data', 'config' => $labeled_figure],
+        ],
+      ],
+    ], $this->getPlanSectionContexts(['field_original_id' => 1275]));
+
+    $error = 'Configured attachment is not available in the context of the current plan';
+    $this->assertSame("Attachment data: $error<br />% People Reached: $error", implode('<br />', $plugin->getConfigErrors()));
   }
 
   /**
