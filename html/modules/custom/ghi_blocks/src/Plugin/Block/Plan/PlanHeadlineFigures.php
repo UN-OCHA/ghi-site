@@ -337,8 +337,9 @@ class PlanHeadlineFigures extends GHIBlockBase implements MultiStepFormBlockInte
         continue;
       }
       if (!$item->isValid()) {
+        // A label derived from the source plan may be unavailable on import.
         $errors[] = $this->t('@item_type: @errors', [
-          '@item_type' => $item->getLabel(),
+          '@item_type' => $item->getLabel() ?? $item->getPluginLabel() ?? $item->getPluginId(),
           '@errors' => implode(', ', $item->getConfigurationErrors()),
         ]);
       }
