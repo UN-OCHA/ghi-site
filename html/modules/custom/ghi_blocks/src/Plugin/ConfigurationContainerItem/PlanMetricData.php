@@ -27,7 +27,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * Displays a normalized plan metric for its configured plan-level source.
  *
  * Prioritized metrics can use their plan-level source override. Missing values
- * remain empty instead of falling back, and funding uses imported FTS data.
+ * do not fall back to another source. Funding uses imported FTS data.
  */
 #[ConfigurationContainerItem(
   id: 'plan_metric_data',
@@ -150,7 +150,7 @@ class PlanMetricData extends ConfigurationContainerItemPluginBase {
       '#type' => 'select',
       '#title' => $this->buildTitleWithTooltip(
         $processing === DataPointHelper::PROCESSING_CALCULATED ? $this->t('Metric #1') : $this->t('Metric'),
-        $this->t("Available values depend on the plan's configured metric source. Funding always uses imported FTS data; other metrics remain empty when the configured source does not provide them."),
+        $this->t("Available values depend on the plan's configured metric source. Funding always uses imported FTS data. Missing values are shown as “No data”."),
       ),
       '#options' => $metric_options,
       '#default_value' => $metric,
@@ -264,12 +264,19 @@ class PlanMetricData extends ConfigurationContainerItemPluginBase {
   private function getRenderArrayForConfiguration(array $configuration): array {
     $plan = $this->getPlan();
     $value = $this->getValueForConfiguration($configuration);
+    // The numeric formatters render NULL as zero.
+    if ($value === NULL) {
+      return $this->applyCacheTags([
+        '#markup' => $this->t('No data', [], $this->buildPlanTranslationOptions($plan)),
+      ]);
+    }
+
     if ($configuration['formatting'] === DataPointHelper::FORMATTING_RAW) {
-      $build = ['#plain_text' => $value !== NULL ? (string) $value : ''];
+      $build = ['#plain_text' => (string) $value];
     }
     else {
       $theme = $this->getThemeForConfiguration($configuration);
-      if ($theme === 'hpc_percent' && $value !== NULL) {
+      if ($theme === 'hpc_percent') {
         $value *= 100;
       }
       $options = [
@@ -287,7 +294,7 @@ class PlanMetricData extends ConfigurationContainerItemPluginBase {
       $build = $this->buildRenderArray($theme, $value, $options);
     }
 
-    if ($value !== NULL && ($tooltips = $this->getFootnoteTooltips($configuration))) {
+    if ($tooltips = $this->getFootnoteTooltips($configuration)) {
       // Theme hooks and #plain_text do not render arbitrary children, so keep
       // the value and its footnotes in a shared container.
       $build = [
