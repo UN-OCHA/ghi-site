@@ -1,0 +1,14 @@
+.ghi-gho-summary {
+  max-inline-size: 55rem;
+  color: var(--gin-color-text-light, #555);
+}
+
+.ghi-gho-summary__description {
+  margin-block: 0 0.25rem;
+  font-size: var(--gin-font-size-s, 0.875rem);
+}
+
+.ghi-gho-summary__changed {
+  margin: 0;
+  font-size: var(--gin-font-size-xs, 0.8125rem);
+}

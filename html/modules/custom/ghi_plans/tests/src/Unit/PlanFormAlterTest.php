@@ -11,6 +11,8 @@ use Drupal\ghi_plans\Form\PlanFormAlter;
 use Drupal\Tests\hpc_api\Unit\ContainerUnitTestBase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Tests the plan-level revision selector and source-dependent visibility.
@@ -29,8 +31,11 @@ class PlanFormAlterTest extends ContainerUnitTestBase {
     $storage->method('load')->with('base_object.plan.field_plan_gho_revision')->willReturn($field);
     $manager = $this->createMock(EntityTypeManagerInterface::class);
     $manager->method('getStorage')->with('field_config')->willReturn($storage);
+    $request_stack = new RequestStack();
+    $request_stack->push(new Request());
     $container = $this->createContainer();
     $container->set('entity_type.manager', $manager);
+    $container->set('request_stack', $request_stack);
     $container->set('string_translation', $this->getStringTranslationStub());
     \Drupal::setContainer($container);
 

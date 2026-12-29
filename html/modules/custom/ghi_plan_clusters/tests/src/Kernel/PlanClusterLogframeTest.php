@@ -42,6 +42,7 @@ class PlanClusterLogframeTest extends KernelTestBase {
     'ghi_base_objects_test',
     'ghi_sections',
     'ghi_subpages',
+    'ghi_gho',
     'ghi_plans',
     'ghi_plan_clusters',
   ];

@@ -1,0 +1,4 @@
+manage gho publication:
+  title: 'Manage GHO publication'
+  description: 'Create GHO years, preview unpublished data and change publication status.'
+  restrict access: true

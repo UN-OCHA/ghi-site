@@ -1,0 +1,70 @@
+.ghi-gho-frontpage__panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1.5rem;
+  margin-block: 1.5rem;
+}
+
+.ghi-gho-frontpage__panel {
+  padding: 1.5rem;
+  border: 1px solid var(--gin-border-color, #d4d4d8);
+  border-radius: 0.75rem;
+  background: var(--gin-bg-layer, #fff);
+}
+
+.ghi-gho-frontpage__panel h2 {
+  margin-block: 0 1rem;
+  font-size: 1.25rem;
+}
+
+.ghi-gho-frontpage__status,
+.ghi-gho-frontpage__fallback {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  color: #694900;
+  border-radius: 1rem;
+  background: #fff0c2;
+  font-weight: 600;
+}
+
+.ghi-gho-frontpage__status--published {
+  color: #165b35;
+  background: #d9f3e5;
+}
+
+.ghi-gho-frontpage__panel dl {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0 1rem;
+}
+
+.ghi-gho-frontpage__panel dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.ghi-gho-frontpage__panel dt {
+  color: var(--gin-color-text-light, #555);
+}
+
+.ghi-gho-frontpage__panel dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ghi-gho-frontpage__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+}
+
+.ghi-gho-frontpage__actions .button {
+  margin: 0;
+}
+
+.ghi-gho-frontpage__notice {
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid var(--gin-color-primary, #005ea8);
+}

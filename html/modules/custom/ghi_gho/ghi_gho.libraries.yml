@@ -1,0 +1,13 @@
+admin:
+  dependencies:
+    - core/drupal.dialog.ajax
+  css:
+    component:
+      css/gho-preview.css: {}
+
+publication_confirmation:
+  js:
+    js/publication_confirmation.js: {}
+  dependencies:
+    - core/drupal
+    - core/once

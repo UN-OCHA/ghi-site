@@ -1,0 +1,17 @@
+name: GHO data table
+status: stable
+props:
+  type: object
+  properties:
+    caption:
+      type: string
+    columns:
+      type: object
+      additionalProperties:
+        type: string
+    rows:
+      type: array
+      items:
+        type: object
+    empty:
+      type: string
