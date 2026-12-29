@@ -964,6 +964,22 @@ class PlanGoverningEntitiesOverviewTable extends GHIBlockBase implements Configu
     if (!$prototype) {
       return [$this->t('Select a valid caseload source before configuring population columns.')];
     }
+    if (!$this->supportsConfiguredMetrics($prototype->getFieldTypes())) {
+      return [$this->t('A configured population metric is unavailable in the selected caseload source. Review the table columns.')];
+    }
+    return [];
+  }
+
+  /**
+   * Checks whether a caseload source supports the columns without remapping.
+   *
+   * @param string[] $field_types
+   *   The metric types available on the caseload prototype.
+   *
+   * @return bool
+   *   TRUE if all configured metrics are available.
+   */
+  private function supportsConfiguredMetrics(array $field_types): bool {
     foreach ($this->getBlockConfig()['table']['columns'] ?? [] as $column) {
       $metrics = [];
       if ($column['item_type'] == 'data_point') {
@@ -980,20 +996,35 @@ class PlanGoverningEntitiesOverviewTable extends GHIBlockBase implements Configu
         }
       }
       foreach ($metrics as $metric) {
-        if (!in_array($metric, $prototype->getFieldTypes(), TRUE)) {
-          return [$this->t('A configured population metric is unavailable in the selected caseload source. Review the table columns.')];
+        if (!in_array($metric, $field_types, TRUE)) {
+          return FALSE;
         }
       }
     }
-    return [];
+    return TRUE;
   }
 
   /**
    * {@inheritdoc}
    */
   public function fixConfigErrors() {
-    // New instances are configured explicitly; changing context must not
-    // silently select a different source or remap an editor's columns.
+    $conf = $this->getBlockConfig();
+    $prototype_id = $conf['data']['prototype_id'] ?? NULL;
+    if (!$prototype_id) {
+      return;
+    }
+
+    // Imported IDs belong to the source plan. Only replace a stale ID when
+    // the destination has a single caseload that preserves every metric.
+    $prototypes = $this->getUniquePrototypes();
+    if (isset($prototypes[$prototype_id]) || count($prototypes) !== 1) {
+      return;
+    }
+    $prototype = reset($prototypes);
+    if ($this->supportsConfiguredMetrics($prototype->getFieldTypes())) {
+      $conf['data']['prototype_id'] = $prototype->id();
+      $this->setBlockConfig($conf);
+    }
   }
 
 }

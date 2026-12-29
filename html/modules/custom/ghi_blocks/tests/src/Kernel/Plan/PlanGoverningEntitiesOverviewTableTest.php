@@ -322,6 +322,33 @@ class PlanGoverningEntitiesOverviewTableTest extends PlanBlockKernelTestBase {
   }
 
   /**
+   * Import restores the Data point option before the Data tab is opened.
+   */
+  public function testImportedCaseloadSource(): void {
+    $plugin = $this->createOverviewTable([
+      'data' => ['prototype_id' => 99],
+      'table' => [
+        'columns' => [
+          ['item_type' => 'entity_name', 'config' => ['label' => 'Sector']],
+        ],
+      ],
+    ]);
+    $prototype = $this->createMock(AttachmentPrototype::class);
+    $prototype->method('id')->willReturn(10);
+    $prototype->method('getType')->willReturn('caseload');
+    $prototype->method('getFieldTypes')->willReturn(['target']);
+    $query = $this->prophesize(AttachmentPrototypeQuery::class);
+    $query->getDataPrototypesForPlan($plugin->getCurrentPlanId())->willReturn([10 => $prototype]);
+    $plugin->setQueryHandler('attachment_prototype', $query->reveal());
+
+    $plugin->fixConfigErrors();
+    $this->assertSame(10, $plugin->getConfiguration()['hpc']['data']['prototype_id']);
+    $state = (new FormState())->set('block', $plugin)->set('current_subform', 'table');
+    $form = $plugin->tableForm([], $state);
+    $this->assertSame($prototype, $form['columns']['#allowed_item_types']['data_point']['attachment_prototype']);
+  }
+
+  /**
    * A valid source without attachments supports population columns and rows.
    */
   public function testPopulationSourceWithoutCaseloads(): void {

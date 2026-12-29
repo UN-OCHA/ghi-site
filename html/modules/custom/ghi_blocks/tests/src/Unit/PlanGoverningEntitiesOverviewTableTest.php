@@ -15,6 +15,7 @@ use Drupal\ghi_plans\ApiObjects\Entities\GoverningEntity;
 use Drupal\ghi_plans\ApiObjects\Prototypes\AttachmentPrototype;
 use Drupal\ghi_plans\Entity\Plan;
 use Drupal\Tests\UnitTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Verifies GVE and caseload row composition without remote data dependencies.
@@ -153,6 +154,55 @@ class PlanGoverningEntitiesOverviewTableTest extends UnitTestCase {
       $plugin->method('getUniquePrototypes')->willReturn($prototypes);
       $this->assertSame($expected, $plugin->getAttachmentPrototype());
     }
+  }
+
+  /**
+   * Import can replace a stale source without changing the configured columns.
+   */
+  #[DataProvider('importSourceCases')]
+  public function testImportedCaseloadSource(?int $source_id, array $sources, ?int $expected_id): void {
+    $columns = $this->createColumns();
+    $columns[1]['config']['data_point'] = [
+      'processing' => 'calculated',
+      'data_points' => [
+        ['metric_type' => 'target'],
+        ['metric_type' => 'in_need'],
+      ],
+    ];
+    $columns[] = [
+      'item_type' => 'spark_line_chart',
+      'config' => ['data_point' => 'target', 'show_baseline' => TRUE, 'baseline' => 'covered'],
+    ];
+    $prototypes = [];
+    foreach ($sources as $id => $metrics) {
+      $prototype = $this->createMock(AttachmentPrototype::class);
+      $prototype->method('id')->willReturn($id);
+      $prototype->method('getFieldTypes')->willReturn($metrics);
+      $prototypes[$id] = $prototype;
+    }
+    $plugin = $this->getMockBuilder(PlanGoverningEntitiesOverviewTable::class)->disableOriginalConstructor()->onlyMethods(['getUniquePrototypes'])->getMock();
+    $plugin->method('getUniquePrototypes')->willReturn($prototypes);
+    $config = ['data' => ['prototype_id' => $source_id], 'table' => ['columns' => $columns]];
+    $plugin->setConfigurationValue('hpc', $config);
+    $plugin->fixConfigErrors();
+    $config['data']['prototype_id'] = $expected_id;
+    $this->assertSame($config, $plugin->getBlockConfig());
+  }
+
+  /**
+   * Provides target plan caseloads keyed by their plan-specific IDs.
+   */
+  public static function importSourceCases(): array {
+    $metrics = ['target', 'in_need', 'covered'];
+    return [
+      'only compatible source' => [99, [10 => $metrics], 10],
+      'missing second metric' => [99, [10 => ['target', 'covered']], 99],
+      'missing baseline' => [99, [10 => ['target', 'in_need']], 99],
+      'ambiguous sources' => [99, [10 => $metrics, 20 => $metrics], 99],
+      'no source' => [99, [], 99],
+      'valid selection' => [20, [10 => $metrics, 20 => $metrics], 20],
+      'implicit selection' => [NULL, [10 => $metrics], NULL],
+    ];
   }
 
   /**
