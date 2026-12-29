@@ -21,6 +21,8 @@ class SubpagesUiTest extends BrowserTestBase {
    */
   protected static $modules = [
     'ghi_subpages',
+    // Its entity operation alter hook requires cacheability even for nodes.
+    'flat_taxonomy',
   ];
 
   /**
