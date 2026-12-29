@@ -1,5 +1,5 @@
 {
-    "_hash": "6fafc2bc5a82697ae70749da1c01ff20a56c3f550396f5151460915790ebbf0b",
+    "_hash": "886d086f3419e7439c3209a77de50981a4d7e1d6698c060105ede760331da4ab",
     "patches": {
         "drupal/big_pipe_sessionless": [
             {
@@ -119,6 +119,16 @@
                 "description": "Issue #3568380: Propagate OpenTelemetry context into fibers",
                 "url": "patches/core-opentelemetry-fibers-3568380.patch",
                 "sha256": "9a74617b9a7bd32aeeb01f9cecae72801bdf9f564700d0c7b9ad25fbf197a1bf",
+                "depth": 2,
+                "extra": {
+                    "provenance": "patches-file:composer.patches.json"
+                }
+            },
+            {
+                "package": "drupal/core",
+                "description": "Issue #3590969: Deduplicate libraries across BigPipe placeholders",
+                "url": "patches/core-big-pipe-duplicate-libraries-3590969.patch",
+                "sha256": "3e554fd4eac9887647fbfdb6a4e37c1a1a25c7aca7181dfd24e2eef7cdd20066",
                 "depth": 2,
                 "extra": {
                     "provenance": "patches-file:composer.patches.json"

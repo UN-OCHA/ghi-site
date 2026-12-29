@@ -14,7 +14,8 @@
       "Issue #2926030: Prevent duplicate rendering of group members with #render_children": "patches/core-group-render-2926030.patch",
       "Issue #2230909: Simple decimals fail to pass validation": "https://www.drupal.org/files/issues/2026-09-19/2230909-11.4.7.patch",
       "Issue #2585169: Unable to alter local actions prior to rendering": "patches/core-local-actions-render-2585169.patch",
-      "Issue #3568380: Propagate OpenTelemetry context into fibers": "patches/core-opentelemetry-fibers-3568380.patch"
+      "Issue #3568380: Propagate OpenTelemetry context into fibers": "patches/core-opentelemetry-fibers-3568380.patch",
+      "Issue #3590969: Deduplicate libraries across BigPipe placeholders": "patches/core-big-pipe-duplicate-libraries-3590969.patch"
     },
     "drupal/geofield_map": {
       "Issue #3479680: Hide marker button when the map position is reset": "https://git.drupalcode.org/project/geofield_map/-/merge_requests/22.patch"
