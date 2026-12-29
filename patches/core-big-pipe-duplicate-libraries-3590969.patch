@@ -1,0 +1,81 @@
+diff --git a/core/modules/big_pipe/src/Render/BigPipe.php b/core/modules/big_pipe/src/Render/BigPipe.php
+--- a/core/modules/big_pipe/src/Render/BigPipe.php
++++ b/core/modules/big_pipe/src/Render/BigPipe.php
+@@ -438,7 +438,8 @@
+       // Another placeholder was rendered and sent, track the set of asset
+       // libraries sent so far. Any new settings also need to be tracked, so
+       // they can be sent in ::sendPreBody().
+-      $cumulative_assets->setAlreadyLoadedLibraries(array_merge($cumulative_assets->getAlreadyLoadedLibraries(), $html_response->getAttachments()['library']));
++      $libraries = array_merge($cumulative_assets->getAlreadyLoadedLibraries(), $html_response->getAttachments()['library']);
++      $cumulative_assets->setAlreadyLoadedLibraries(array_values(array_unique($libraries)));
+       $cumulative_assets->setSettings($html_response->getAttachments()['drupalSettings']);
+
+       // If there are multiple occurrences of this particular placeholder, track
+diff --git a/core/modules/big_pipe/tests/src/Unit/Render/ManyPlaceholderTest.php b/core/modules/big_pipe/tests/src/Unit/Render/ManyPlaceholderTest.php
+--- a/core/modules/big_pipe/tests/src/Unit/Render/ManyPlaceholderTest.php
++++ b/core/modules/big_pipe/tests/src/Unit/Render/ManyPlaceholderTest.php
+@@ -15,9 +15,13 @@
+ use PHPUnit\Framework\Attributes\CoversClass;
+ use PHPUnit\Framework\Attributes\Group;
+ use Psr\Log\LoggerInterface;
++use Symfony\Component\EventDispatcher\EventDispatcher;
++use Symfony\Component\HttpFoundation\Request;
+ use Symfony\Component\HttpFoundation\RequestStack;
+ use Symfony\Component\HttpFoundation\Session\SessionInterface;
++use Symfony\Component\HttpKernel\Event\ResponseEvent;
+ use Symfony\Component\HttpKernel\HttpKernelInterface;
++use Symfony\Component\HttpKernel\KernelEvents;
+ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+
+ /**
+@@ -26,6 +30,50 @@
+ #[CoversClass(BigPipe::class)]
+ #[Group('big_pipe')]
+ class ManyPlaceholderTest extends UnitTestCase {
++
++  /**
++   * Tests overlapping libraries in successive no-JS placeholder requests.
++   */
++  public function testNoJsPlaceholderLibraries(): void {
++    $requests = new RequestStack();
++    $requests->push(new Request());
++    $states = [];
++    $dispatcher = new EventDispatcher();
++    $dispatcher->addListener(KernelEvents::RESPONSE, static function (ResponseEvent $event) use (&$states) {
++      if ($state = $event->getRequest()->attributes->get('ajax_page_state')) {
++        $states[] = $state['libraries'];
++      }
++    });
++    $renderer = $this->createStub(RendererInterface::class);
++    $renderer->method('renderPlaceholder')->willReturn([
++      '#markup' => 'content',
++      '#attached' => [
++        'library' => ['core/drupal', 'core/once'],
++        'drupalSettings' => [],
++      ],
++    ]);
++    $big_pipe = new BigPipe(
++      $renderer,
++      $this->createStub(SessionInterface::class),
++      $requests,
++      $this->createStub(HttpKernelInterface::class),
++      $dispatcher,
++      $this->createStub(ConfigFactoryInterface::class),
++      $this->createStub(MessengerInterface::class),
++      $this->createStub(RequestContext::class),
++      $this->createStub(LoggerInterface::class),
++    );
++    $response = new BigPipeResponse(new HtmlResponse());
++    $response->setAttachments([
++      'library' => ['core/drupal'],
++      'big_pipe_nojs_placeholders' => ['<first>' => [], '<second>' => []],
++    ]);
++    $response->setContent('<body><first><second><drupal-big-pipe-scripts-bottom-marker><drupal-big-pipe-scripts-bottom-marker></body>');
++    ob_start();
++    $big_pipe->sendContent($response);
++    ob_end_clean();
++    $this->assertSame(['core/drupal', 'core/drupal,core/once'], $states);
++  }
+
+   /**
+    * Tests many no js place holders.
