@@ -7,6 +7,7 @@ use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Access\CsrfTokenGenerator;
 use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Datetime\DateFormatter;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
@@ -598,19 +599,18 @@ class SubpagesPagesForm extends FormBase {
       ];
     }
 
-    $this->moduleHandler->alter('entity_operation', $links, $subpage);
+    $cacheability = new CacheableMetadata();
+    $this->moduleHandler->alter('entity_operation', $links, $subpage, $cacheability);
 
-    return [
-      'data' => [
-        '#type' => 'dropbutton',
-        '#links' => $links,
-        '#attributes' => [
-          'class' => [
-            'dropbutton--extrasmall',
-          ],
-        ],
+    $dropbutton = [
+      '#type' => 'dropbutton',
+      '#links' => $links,
+      '#attributes' => [
+        'class' => ['dropbutton--extrasmall'],
       ],
     ];
+    $cacheability->applyTo($dropbutton);
+    return ['data' => $dropbutton];
   }
 
   /**
