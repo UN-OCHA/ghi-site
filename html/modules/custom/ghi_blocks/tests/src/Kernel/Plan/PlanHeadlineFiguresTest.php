@@ -113,6 +113,36 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
   }
 
   /**
+   * Tests missing, zero and rounded values in prioritized headline figures.
+   */
+  public function testPrioritizedMetricDisplay(): void {
+    $this->container->get('theme_installer')->install(['stark']);
+    $this->config('system.theme')->set('default', 'stark')->save();
+    $plugin = $this->getBlockPlugin();
+    $renderer = $this->container->get('renderer');
+    $cases = [
+      ['prioritized_target', 0, 'auto', '0'],
+      ['prioritized_requirements', 0, 'auto', '$0'],
+      ['prioritized_target', 1260000, 'auto', '1.3m'],
+      ['prioritized_requirements', 1260000, 'auto', '$1.3m'],
+      ['prioritized_target', NULL, 'auto', 'No data'],
+      ['prioritized_requirements', NULL, 'auto', 'No data'],
+      ['prioritized_target', NULL, 'raw', 'No data'],
+    ];
+    foreach ($cases as [$metric, $value, $formatting, $expected]) {
+      $this->setPlanMetricValues([$metric => $value]);
+      $item = $plugin->getItemTypePluginForColumn([
+        'item_type' => 'plan_metric_data',
+        'config' => ['metric' => $metric, 'formatting' => $formatting],
+      ]);
+      $build = $item->getRenderArray();
+      $this->assertSame($value, $item->getValue());
+      $this->assertContains('plan_id:' . $plugin->getContextValue('plan')->getSourceId(), $build['#cache']['tags']);
+      $this->assertSame($expected, trim(strip_tags((string) $renderer->renderInIsolation($build))), "$metric ($formatting)");
+    }
+  }
+
+  /**
    * Tests footnotes render with formatted and raw metrics from either source.
    */
   public function testPlanMetricFootnotes(): void {
@@ -450,7 +480,7 @@ class PlanHeadlineFiguresTest extends PlanBlockKernelTestBase {
     $this->assertSame('Original requirements ($)', (string) $form['metric']['#options']['Financial data']['original_requirements']);
     $this->assertSame('Funding gap ($)', (string) $form['metric']['#options']['Financial data']['funding_gap']);
     $this->assertSame('Funding coverage (%)', (string) $form['metric']['#options']['Financial data']['coverage']);
-    $this->assertStringContainsString("Available values depend on the plan's configured metric source. Funding always uses imported FTS data; other metrics remain empty when the configured source does not provide them.", (string) $form['metric']['#title']);
+    $this->assertStringContainsString("Available values depend on the plan's configured metric source. Funding always uses imported FTS data. Missing values are shown as “No data”.", (string) $form['metric']['#title']);
     $this->assertStringContainsString('plan-metric-form-label', (string) $form['metric']['#title']);
     $this->assertStringContainsString('material-symbol-help', (string) $form['metric']['#title']);
     $this->assertStringContainsString('Plan metric source', (string) $form['metric_source']['#title']);
