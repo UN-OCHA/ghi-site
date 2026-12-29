@@ -1,0 +1,97 @@
+.ghi-compact-list .ghi-compact-list__items > li.ghi-compact-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0.75rem 0 0;
+  border-block-start: 1px solid var(--cd-default-border-color, #e6e6e6);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ghi-compact-list__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ghi-compact-list__item--featured .ghi-compact-list__content {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 0.25rem solid var(--ghi-yellow, #ffc800);
+}
+
+.ghi-compact-list__thumbnail {
+  display: grid;
+  flex: 0 0 var(--compact-thumbnail-width, 7rem);
+  aspect-ratio: 16 / 9;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+  color: var(--ghi-default-text-color, #333);
+  background: var(--ghi-default-background-color, #f3f5f7);
+}
+
+.ghi-compact-list__thumbnail picture,
+.ghi-compact-list__thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ghi-compact-list__title {
+  font-size: 1rem;
+  font-weight: bold;
+  text-wrap: balance;
+}
+
+.ghi-compact-list__metadata {
+  margin-block-start: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.ghi-compact-list__metadata p {
+  margin-block: 0;
+  font-size: inherit;
+}
+
+.ghi-compact-list__downloads {
+  /* Align both labels with the date, accounting for the different borders. */
+  --download-inset: 0.5rem;
+  position: relative;
+  margin-inline-start: calc(-1 * var(--download-inset));
+}
+
+.ghi-compact-list__downloads button.ghi-download__btn {
+  min-height: 2rem;
+  padding: 0 calc(var(--download-inset) - 2px);
+  gap: 0.375rem;
+  background-color: transparent;
+  text-transform: none;
+  font-size: inherit;
+}
+
+.ghi-compact-list__downloads button.ghi-download__btn + .cd-dropdown {
+  z-index: 1;
+  width: max-content;
+  max-width: 100%;
+}
+
+.ghi-compact-list__downloads button.ghi-download__btn + .cd-dropdown > div {
+  padding-inline: 0;
+}
+
+.ghi-compact-list__downloads button.ghi-download__btn + .cd-dropdown a {
+  display: block;
+  padding: 0.25rem calc(var(--download-inset) - 1px);
+  text-wrap: balance;
+}
+
+.ghi-compact-list__external::after {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-inline-start: 0.3em;
+  content: "";
+  vertical-align: -0.08em;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M9 3H2v15h15v-7M8 12l10-10M11 2h7v7'/%3E%3C/svg%3E") center / contain no-repeat;
+}

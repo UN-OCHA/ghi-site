@@ -28,33 +28,42 @@ class DocumentLinkButtonBlockTest extends BlockKernelTestBase {
    */
   public function testBlockBuild() {
     $document_link = $this->buildDocument('https://reliefweb.int/attachments/6dd62008-8c17-4c33-ba23-d2eeedbde292/Sudan%20Regional%20RRP%202024.pdf');
+    $document_link['file_details']['Français']['target_url'] = 'https://example.org/disabled.pdf';
+    $document_link['file_details']['Français']['disabled'] = TRUE;
     $plugin = $this->getBlockPlugin($document_link);
     $build = $plugin->buildContent();
     $this->assertIsArray($build);
     $this->assertEquals('document_link_button', $build['#theme']);
     $this->assertEquals('Download report', $build['#button_label']);
-    $this->assertEquals($document_link, $build['#document']);
+    $this->assertSame(['English'], array_keys($build['#document']['file_details']));
 
-    $button_label = $this->randomString();
+    $button_label = 'Download the latest report';
     $plugin = $this->getBlockPlugin($document_link, $button_label);
     $build = $plugin->buildContent();
     $this->assertIsArray($build);
     $this->assertEquals('document_link_button', $build['#theme']);
     $this->assertEquals($button_label, $build['#button_label']);
-    $this->assertEquals($document_link, $build['#document']);
+    $html = (string) $this->container->get('renderer')->renderRoot($build);
+    $this->assertStringContainsString('data-cd-toggable="Download the latest report"', $html);
+    $this->assertStringContainsString('English | PDF', $html);
+    $this->assertStringNotContainsString('disabled.pdf', $html);
+    $document_link['file_details']['English']['disabled'] = TRUE;
+    $this->assertNull($this->getBlockPlugin($document_link)->buildContent());
   }
 
   /**
    * Tests the block forms.
    */
   public function testBlockForms() {
-    $plugin = $this->getBlockPlugin();
+    $document = $this->buildDocument('https://example.org/report.pdf');
+    $document['file_details']['English']['disabled'] = TRUE;
+    $plugin = $this->getBlockPlugin($document);
 
     $form_state = new FormState();
     $form_state->set('block', $plugin);
     $form = $plugin->getConfigForm(['#parents' => []], $form_state);
     $this->assertArrayHasKey('button_label', $form);
-    $this->assertArrayHasKey('document', $form);
+    $this->assertSame($document, $form['document']['#default_value']);
   }
 
   /**

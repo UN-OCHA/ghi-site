@@ -5,12 +5,18 @@
  * Contains theme preprocess functions.
  */
 
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Template\Attribute;
 
 /**
  * Implements hook_preprocess().
  */
 function ghi_content_preprocess_article_collection_cards(&$variables) {
+  if ($variables['theme_hook_original'] === 'article_collection_cards__compact') {
+    ghi_content_prepare_compact_articles($variables);
+    return;
+  }
+
   $view_builder = \Drupal::entityTypeManager()->getViewBuilder('node');
   $featured = $variables['options']['featured'] ?? [];
   $items = [];
@@ -38,13 +44,20 @@ function ghi_content_preprocess_article_collection_cards(&$variables) {
  * Implements hook_preprocess().
  */
 function ghi_content_preprocess_article_collection_table(&$variables) {
-  // No used yet.
+  if ($variables['theme_hook_original'] === 'article_collection_table__compact') {
+    ghi_content_prepare_compact_articles($variables);
+  }
 }
 
 /**
  * Implements hook_preprocess().
  */
 function ghi_content_preprocess_related_articles_cards(&$variables) {
+  if ($variables['theme_hook_original'] === 'related_articles_cards__compact') {
+    ghi_content_prepare_compact_articles($variables);
+    return;
+  }
+
   $view_builder = \Drupal::entityTypeManager()->getViewBuilder('node');
   $items = [];
   foreach ($variables['articles'] as $article) {
@@ -74,4 +87,44 @@ function ghi_content_preprocess_related_sections(&$variables) {
   }
 
   $variables['items'] = $items;
+}
+
+/**
+ * Prepares selected articles for the shared compact entry component.
+ */
+function ghi_content_prepare_compact_articles(array &$variables): void {
+  $repository = \Drupal::service('entity.repository');
+  $formatter = \Drupal::service('date.formatter');
+  $featured = $variables['options']['featured'] ?? [];
+  $show_thumbnail = $variables['context']['show_thumbnails'];
+  $variables['items'] = [];
+  foreach ($variables['articles'] as $article) {
+    /** @var \Drupal\ghi_content\Entity\Article $article */
+    $article = $repository->getTranslationFromContext($article);
+    $cache = CacheableMetadata::createFromObject($article);
+    $thumbnail = [];
+    if ($show_thumbnail) {
+      $field = $article->getImage();
+      $access = $field->access('view', NULL, TRUE);
+      $cache->addCacheableDependency($access);
+      if ($access->isAllowed()) {
+        $thumbnail = ghi_blocks_compact_thumbnail($field->entity);
+      }
+    }
+
+    $heading = [
+      '#type' => 'link',
+      '#title' => $article->label(),
+      '#url' => $article->toUrl(),
+    ];
+    // The title is always rendered, even when image access is denied.
+    $cache->applyTo($heading);
+    $variables['items'][] = [
+      'heading' => $heading,
+      'metadata' => $formatter->format($article->getCreatedTime(), 'custom', 'd M Y', 'UTC'),
+      'thumbnail' => $thumbnail,
+      'show_thumbnail' => $show_thumbnail,
+      'featured' => in_array($article->id(), $featured),
+    ];
+  }
 }

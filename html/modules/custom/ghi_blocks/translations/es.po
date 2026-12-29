@@ -12,6 +12,9 @@ msgstr ""
 msgid "(opens in a new tab)"
 msgstr "(se abre en una pestaña nueva)"
 
+msgid "Download"
+msgstr "Descargar"
+
 msgid "Image information"
 msgstr "Información de la imagen"
 

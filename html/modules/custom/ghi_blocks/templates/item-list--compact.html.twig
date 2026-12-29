@@ -1,0 +1,7 @@
+{% embed 'ghi_blocks:compact-list' with {columns: context.columns, entries: items} only %}
+  {% block items %}
+    {% for entry in entries %}
+      {{ entry.value }}
+    {% endfor %}
+  {% endblock %}
+{% endembed %}

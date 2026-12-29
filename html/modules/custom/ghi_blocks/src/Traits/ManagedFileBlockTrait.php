@@ -54,12 +54,11 @@ trait ManagedFileBlockTrait {
     if (empty($files)) {
       return;
     }
-    // Delete file usage and delete file.
+    $file_usage = $this->getFileUsageService();
     $usage_type = $this->getFileUsageType($entity);
     foreach ($files as $file) {
-      $this->getFileUsageService()->delete($file, 'ghi_blocks', $usage_type, $uuid);
-      $usage = $this->getFileUsageService()->listUsage($file);
-      if (empty($usage['ghi_blocks'])) {
+      $file_usage->delete($file, 'ghi_blocks', $usage_type, $uuid);
+      if (!$file_usage->listUsage($file)) {
         $file->delete();
       }
     }

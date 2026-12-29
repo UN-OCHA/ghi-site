@@ -16,14 +16,3 @@
 .ck-balloon-panel {
   display: none !important;
 }
-
-[data-drupal-selector="edit-links-links-item-config"] .image-data__crop-wrapper {
-  padding: 0;
-}
-[data-drupal-selector="edit-links-links-item-config"] .image-data__crop-wrapper summary {
-  display: none;
-}
-
-[data-drupal-selector="edit-links-links-item-config"] .image-data__crop-wrapper .details-wrapper {
-  padding: 0 !important;
-}

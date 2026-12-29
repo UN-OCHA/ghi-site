@@ -3,14 +3,17 @@
 namespace Drupal\ghi_blocks\Plugin\Block\Generic;
 
 use Drupal\Core\Block\Attribute\Block;
+use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
-use Drupal\Core\Url;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
 use Drupal\ghi_blocks\Interfaces\ConfigurableTableBlockInterface;
 use Drupal\ghi_blocks\Interfaces\MultiStepFormBlockInterface;
 use Drupal\ghi_blocks\Interfaces\OverrideDefaultTitleBlockInterface;
 use Drupal\ghi_blocks\Plugin\Block\GHIBlockBase;
+use Drupal\ghi_blocks\Traits\ListDisplayTrait;
+use Drupal\ghi_blocks\Traits\ManagedFileBlockTrait;
 use Drupal\ghi_form_elements\Traits\ConfigurationContainerGroup;
 use Drupal\ghi_form_elements\Traits\ConfigurationContainerTrait;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
@@ -26,8 +29,10 @@ use Drupal\link\Plugin\Field\FieldWidget\LinkWidget;
 )]
 class DocumentLinks extends GHIBlockBase implements MultiStepFormBlockInterface, OverrideDefaultTitleBlockInterface, ConfigurableTableBlockInterface {
 
+  use ListDisplayTrait;
   use ConfigurationContainerTrait;
   use ConfigurationContainerGroup;
+  use ManagedFileBlockTrait;
 
   /**
    * {@inheritdoc}
@@ -83,7 +88,9 @@ class DocumentLinks extends GHIBlockBase implements MultiStepFormBlockInterface,
       foreach ($group['children'] as $item) {
         /** @var \Drupal\ghi_form_elements\ConfigurationContainerItemPluginInterface $item_type */
         $item_type = $this->getItemTypePluginForColumn($item, $context);
-        $rendered[] = $item_type->getRenderArray();
+        if ($entry = $item_type->getRenderArray()) {
+          $rendered[] = $entry;
+        }
       }
       if (empty($rendered)) {
         continue;
@@ -92,7 +99,7 @@ class DocumentLinks extends GHIBlockBase implements MultiStepFormBlockInterface,
         'title' => [
           '#markup' => $group_item->getLabel(),
         ],
-        'items' => [
+        'items' => $this->applyListDisplay([
           '#theme' => 'item_list',
           '#items' => $rendered,
           '#attributes' => [
@@ -105,7 +112,7 @@ class DocumentLinks extends GHIBlockBase implements MultiStepFormBlockInterface,
             'plugin_id' => $this->getPluginId(),
           ],
           '#gin_lb_theme_suggestions' => FALSE,
-        ],
+        ], $conf['display'] ?? []),
       ];
     }
 
@@ -176,6 +183,7 @@ class DocumentLinks extends GHIBlockBase implements MultiStepFormBlockInterface,
           'label' => $this->t('Title'),
           'formatted_date' => $this->t('Date'),
           'configured_languages' => $this->t('Languages'),
+          'thumbnail' => $this->t('Thumbnail'),
         ],
       ],
       '#element_context' => $this->getBlockContext(),
@@ -188,6 +196,7 @@ class DocumentLinks extends GHIBlockBase implements MultiStepFormBlockInterface,
    * {@inheritdoc}
    */
   public function displayForm(array $form, FormStateInterface $form_state) {
+    $form = $this->addCompactListSettings($form, $form_state);
     $form['publications_url'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Publications URL'),
@@ -205,6 +214,28 @@ class DocumentLinks extends GHIBlockBase implements MultiStepFormBlockInterface,
    */
   public function getBlockContext() {
     return [];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function postSave(EntityInterface $entity, $uuid) {
+    // Keep uploads when the editor switches back to the original layout.
+    $ids = [];
+    foreach ($this->getBlockConfig()['documents']['documents'] ?? [] as $item) {
+      if ($id = $item['config']['thumbnail'][0] ?? NULL) {
+        $ids[] = $id;
+      }
+    }
+    $files = $ids ? $this->entityTypeManager->getStorage('file')->loadMultiple($ids) : [];
+    $this->persistFiles($files, $entity, $uuid);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function postDelete(EntityInterface $entity, $uuid) {
+    $this->cleanupFiles($this->getStoredFiles($entity, $uuid), $entity, $uuid);
   }
 
   /**

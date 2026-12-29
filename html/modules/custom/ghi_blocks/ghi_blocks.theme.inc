@@ -7,91 +7,147 @@
 
 use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\Unicode;
-use Drupal\Core\Link;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\StringTranslation\ByteSizeMarkup;
 use Drupal\Core\Template\Attribute;
 use Drupal\Core\Url;
+use Drupal\file\Entity\File;
 use Drupal\ghi_blocks\Helpers\GlobalMapHelper;
 use Drupal\ghi_blocks\Plugin\ConfigurationContainerItem\DocumentLink;
+use Drupal\ghi_blocks\Plugin\ConfigurationContainerItem\Link;
 use Drupal\ghi_sections\Entity\SectionNodeInterface;
 
 /**
- * Preprocess the document link box template.
+ * Applies the item suggestion after core has prepared the list entries.
  */
-function ghi_blocks_preprocess_document_link_box(&$variables) {
-
-  /** @var \Drupal\Core\Datetime\DateFormatterInterface $date_formatter $date_formatter */
-  $date_formatter = \Drupal::service('date.formatter');
-
-  // Get the document data.
-  $document = $variables['document']['#document'];
-
-  // Add the truncated title.
-  $variables['title'] = Unicode::truncate($document['title'], DocumentLink::TITLE_MAX_LENGTH, TRUE, TRUE);
-
-  // Get the document date.
-  $timestamp = !empty($document['date']) ? strtotime($document['date']) : NULL;
-  $date = $timestamp ? $date_formatter->format($timestamp, 'custom', 'd M Y') : NULL;
-
-  $filetypes = [];
-
-  // Go about the new approach only if "file_details" is not empty.
-  if (!empty($document['file_details'])) {
-    $variables['download_links'] = [];
-    foreach ($document['file_details'] as $language => $value) {
-      if (empty($value['target_url']) || !empty($value['disabled'])) {
-        continue;
-      }
-      // Get the file type.
-      $filetype = !empty($value['filetype']) ? $value['filetype'] : pathinfo($value['target_url'], PATHINFO_EXTENSION);
-      $filetypes[] = $filetype;
-
-      $variables['download_links'][] = ghi_blocks_build_document_download_link($value, $language);
-    }
+function ghi_blocks_preprocess_item_list__compact(array &$variables): void {
+  foreach ($variables['items'] as &$item) {
+    $item['value']['#theme'] .= '__compact';
+    $item['value']['#show_thumbnail'] = $variables['context']['show_thumbnails'];
   }
-  // Else stick with the previous way of getting data.
-  else {
-    // Get the file type.
-    $filetype = !empty($document['filetype']) ? $document['filetype'] : pathinfo($document['target_url'], PATHINFO_EXTENSION);
-    $filetypes[] = $filetype;
-
-    $variables['download_links'][] = ghi_blocks_build_document_download_link($document);
-  }
-
-  // Create download dropdown text. The files might be all of the same type but
-  // it's not guaranteed. It depends on how the 'document_link' form element is
-  // setup, which handles the link validation. So to be sure, we check again
-  // here.
-  $shared_filetype = count(array_unique($filetypes)) == 1 ? reset($filetypes) : NULL;
-  $variables['filetype'] = $shared_filetype ? strtoupper($shared_filetype) : NULL;
-  $variables['button_title'] = t('Download @filetype', ['@filetype' => $shared_filetype ? strtoupper($shared_filetype) : NULL]);
-  if ($shared_filetype && strtolower($shared_filetype) == 'html') {
-    $variables['button_title'] = t('Visit external site');
-  }
-
-  // Create meta.
-  $variables['meta'] = $date ?? NULL;
 }
 
 /**
- * Preprocess the document link button template.
+ * Prepares link boxes, including the original layout's image and title limit.
  */
-function ghi_blocks_preprocess_document_link_button(&$variables) {
-
-  // Get the document data.
-  $document = $variables['document'];
-
-  // Go about the new approach only if "file_details" is not empty.
-  if (!empty($document['file_details'])) {
-    $variables['download_links'] = [];
-    foreach ($document['file_details'] as $language => $value) {
-      if (empty($value['target_url']) || !empty($value['disabled'])) {
-        continue;
-      }
-      $variables['download_links'][] = ghi_blocks_build_document_download_link($value, $language);
+function ghi_blocks_preprocess_link_box(array &$variables): void {
+  // Cluster logframe links supply their own icon and title.
+  if (!$variables['image_style']) {
+    return;
+  }
+  $compact = $variables['theme_hook_original'] === 'link_box__compact';
+  if (!$compact) {
+    $variables['title'] = Unicode::truncate($variables['title'], Link::TITLE_MAX_LENGTH);
+  }
+  if ($variables['image_fid'] && (!$compact || $variables['show_thumbnail'])) {
+    $file = File::load($variables['image_fid']);
+    if ($file) {
+      $variables['image'] = $compact ? ghi_blocks_compact_thumbnail($file, $variables['image_style']) : [
+        '#theme' => 'ghi_image',
+        '#responsive_image_style' => \Drupal::entityTypeManager()->getStorage('responsive_image_style')->load($variables['image_style']),
+        '#url' => $file->getFileUri(),
+        '#cache' => ['tags' => $file->getCacheTags()],
+      ];
     }
   }
+}
+
+/**
+ * Makes the full link title the destination in compact lists.
+ */
+function ghi_blocks_preprocess_link_box__compact(array &$variables): void {
+  $variables['heading'] = ghi_blocks_compact_link($variables['title'], $variables['link']['#url']);
+  $variables['metadata'] = $variables['description'];
+  $variables['thumbnail'] = $variables['image'];
+}
+
+/**
+ * Prepares the document title, date and shared download button.
+ */
+function ghi_blocks_preprocess_document_link_box(array &$variables): void {
+  $document = $variables['document']['#document'];
+  $variables['title'] = $document['title'];
+  $variables['meta'] = $variables['document']['#date'];
+  $compact = $variables['theme_hook_original'] === 'document_link_box__compact';
+  if (!$compact) {
+    $variables['title'] = Unicode::truncate($variables['title'], DocumentLink::TITLE_MAX_LENGTH, TRUE, TRUE);
+  }
+  $variables['button'] = [
+    '#theme' => 'document_link_button',
+    '#document' => $document,
+    '#compact' => $compact,
+  ];
+}
+
+/**
+ * Links a single download directly and groups language choices in a dropdown.
+ */
+function ghi_blocks_preprocess_document_link_box__compact(array &$variables): void {
+  $element = $variables['document'];
+  $title = $variables['title'];
+  $date = $variables['meta'];
+  $files = $element['#document']['file_details'];
+  if (count($files) === 1) {
+    $link = ghi_blocks_build_document_download_link(reset($files), array_key_first($files));
+    $variables['heading'] = ghi_blocks_compact_link($title ?: $link['#title'], $link['#url']);
+    $variables['metadata'] = ['#plain_text' => implode(' | ', array_filter([$date, $link['#title']]))];
+  }
+  else {
+    $variables['heading'] = ['#plain_text' => $title];
+    $variables['metadata'] = $date ? [['#plain_text' => $date]] : [];
+    // Common Design creates the toggle only for the first child of a wrapper.
+    $variables['metadata'][] = [
+      '#type' => 'container',
+      '#attributes' => ['class' => ['ghi-compact-list__downloads']],
+      'button' => $variables['button'],
+    ];
+  }
+  $variables['show_thumbnail'] = $element['#show_thumbnail'];
+  $variables['thumbnail'] = $variables['show_thumbnail'] && $element['#image_fid'] ? ghi_blocks_compact_thumbnail(File::load($element['#image_fid']), DocumentLink::RESPONSIVE_IMAGE_STYLE) : [];
+}
+
+/**
+ * Preserves access hints and URL options while replacing button styling.
+ */
+function ghi_blocks_compact_link(string $title, Url $url, ?string $document_title = NULL): array {
+  $url = clone $url;
+  $attributes = $url->getOption('attributes') ?? [];
+  $attributes['class'] = array_diff($attributes['class'] ?? [], ['cd-button', 'read-more', 'external']);
+  if ($url->isExternal()) {
+    $attributes['class'][] = 'ghi-compact-list__external';
+  }
+  if ($document_title) {
+    $attributes['aria-label'] = $document_title . ' — ' . $title;
+  }
+  if (($attributes['target'] ?? '') === '_blank') {
+    $attributes['aria-label'] = ($attributes['aria-label'] ?? $title) . ' ' . t('(opens in a new tab)');
+  }
+  $url->setOption('attributes', $attributes);
+  return [
+    '#type' => 'link',
+    '#title' => $title,
+    '#url' => $url,
+  ];
+}
+
+/**
+ * Prepares language choices and a default label for document dropdowns.
+ */
+function ghi_blocks_preprocess_document_link_button(array &$variables): void {
+  $document = $variables['document'];
+  $variables['download_links'] = [];
+  $filetypes = [];
+  foreach ($document['file_details'] as $language => $file) {
+    $link = ghi_blocks_build_document_download_link($file, $language);
+    $filetypes[] = $link['#filetype'];
+    $variables['download_links'][] = $variables['compact'] ? ghi_blocks_compact_link($link['#title'], $link['#url'], $document['title']) : $link;
+  }
+  $shared_filetype = count(array_unique($filetypes)) === 1 ? reset($filetypes) : NULL;
+  $variables['button_label'] ??= match ($shared_filetype) {
+    'HTML' => t('Visit external site'),
+    NULL, '' => t('Download'),
+    default => t('Download @filetype', ['@filetype' => $shared_filetype]),
+  };
 }
 
 /**
@@ -189,28 +245,25 @@ function ghi_blocks_preprocess_plan_cluster_contacts(&$variables) {
  *   A render array.
  */
 function ghi_blocks_build_document_download_link(array $document, $language = NULL) {
-  $filetype = !empty($document['filetype']) ? $document['filetype'] : pathinfo($document['target_url'], PATHINFO_EXTENSION);
-
-  // Get the filesize.
-  $filesize = NULL;
-  if (!empty($document['filesize'])) {
-    $filesize = ByteSizeMarkup::create($document['filesize']);
+  $path = parse_url($document['target_url'], PHP_URL_PATH) ?? '';
+  $filetype = strtoupper(!empty($document['filetype']) ? $document['filetype'] : pathinfo($path, PATHINFO_EXTENSION));
+  $attributes = [];
+  if ($filetype && $filetype !== 'HTML') {
+    $attributes['download'] = basename($path);
   }
+  $attributes['target'] = '_blank';
 
-  // Link title.
   $link_title = implode(' | ', array_filter([
     $language ?: 'English',
-    strtoupper($filetype),
-    $filesize,
+    $filetype,
+    !empty($document['filesize']) && $filetype !== 'HTML' ? ByteSizeMarkup::create($document['filesize']) : NULL,
   ]));
-
-  // Prepare the download link.
-  return Link::fromTextAndUrl($link_title, Url::fromUri($document['target_url'], [
-    'attributes' => [
-      'download' => basename($document['target_url']),
-      'target' => '_blank',
-    ],
-  ]))->toRenderable();
+  return [
+    '#type' => 'link',
+    '#title' => $link_title,
+    '#url' => Url::fromUri($document['target_url'], ['attributes' => $attributes]),
+    '#filetype' => $filetype,
+  ];
 }
 
 /**

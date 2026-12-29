@@ -11,6 +11,7 @@ use Drupal\ghi_blocks\Interfaces\MultiStepFormBlockInterface;
 use Drupal\ghi_blocks\Interfaces\OptionalTitleBlockInterface;
 use Drupal\ghi_blocks\Plugin\Block\GHIBlockBase;
 use Drupal\ghi_blocks\Plugin\ConfigurationContainerItem\Link;
+use Drupal\ghi_blocks\Traits\ListDisplayTrait;
 use Drupal\ghi_blocks\Traits\ManagedFileBlockTrait;
 use Drupal\ghi_form_elements\Traits\ConfigurationContainerGroup;
 use Drupal\ghi_form_elements\Traits\ConfigurationContainerTrait;
@@ -27,6 +28,7 @@ use Drupal\hpc_common\Plugin\HPCBlockMetadata;
 )]
 class Links extends GHIBlockBase implements MultiStepFormBlockInterface, OptionalTitleBlockInterface, ConfigurableTableBlockInterface {
 
+  use ListDisplayTrait;
   use ConfigurationContainerTrait;
   use ConfigurationContainerGroup;
   use ManagedFileBlockTrait;
@@ -77,8 +79,7 @@ class Links extends GHIBlockBase implements MultiStepFormBlockInterface, Optiona
     if (empty($rendered)) {
       return NULL;
     }
-
-    $build = [
+    return $this->applyListDisplay([
       '#theme' => 'item_list',
       '#items' => $rendered,
       '#attributes' => [
@@ -91,8 +92,7 @@ class Links extends GHIBlockBase implements MultiStepFormBlockInterface, Optiona
         'plugin_id' => $this->getPluginId(),
       ],
       '#gin_lb_theme_suggestions' => FALSE,
-    ];
-    return $build;
+    ], $conf['display'] ?? []);
   }
 
   /**
@@ -155,7 +155,7 @@ class Links extends GHIBlockBase implements MultiStepFormBlockInterface, Optiona
    * {@inheritdoc}
    */
   public function displayForm(array $form, FormStateInterface $form_state) {
-    return $form;
+    return $this->addCompactListSettings($form, $form_state);
   }
 
   /**

@@ -123,6 +123,31 @@ class BlocksWithManagedFilesTest extends BlockKernelTestBase {
   }
 
   /**
+   * Tests that removing a block preserves a file used by another module.
+   */
+  public function testBlockRemovalPreservesSharedFile(): void {
+    $node = Node::create(['type' => self::BUNDLE, 'title' => $this->randomString()]);
+    $node->save();
+    $file = $this->createFile();
+    $uuid = $this->addLinkBlockWithFileToNode($node, $file);
+    $node->save();
+
+    $usage = $this->container->get('file.usage');
+    $this->assertArrayHasKey('ghi_blocks', $usage->listUsage($file));
+    $usage->add($file, 'file', 'node', $node->id());
+
+    $node->get(OverridesSectionStorage::FIELD_NAME)->getSection(0)->removeComponent($uuid);
+    $node->save();
+
+    $stored = File::load($file->id());
+    $this->assertNotNull($stored);
+    $this->assertTrue($stored->isPermanent());
+    $remaining = $usage->listUsage($stored);
+    $this->assertArrayNotHasKey('ghi_blocks', $remaining);
+    $this->assertArrayHasKey($node->id(), $remaining['file']['node']);
+  }
+
+  /**
    * Tests that uploaded files are not deleted when revisions are upated.
    */
   public function testFilesAreNotDeletedByRevisionUpdates() {

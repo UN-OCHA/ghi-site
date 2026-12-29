@@ -34,6 +34,7 @@ class ImageCrop extends ImageWidgetCropImageCrop {
       '#warn_multiple_usages' => FALSE,
       '#show_default_crop' => TRUE,
       '#show_crop_area' => FALSE,
+      '#inline_single_crop' => FALSE,
       '#attached' => [
         'library' => [
           'image_widget_crop/cropper.integration',
@@ -74,16 +75,26 @@ class ImageCrop extends ImageWidgetCropImageCrop {
       $available_crop_types = $iwc_manager->getAvailableCropType(CropType::getCropTypeNames());
       $crop_type_list = array_keys($available_crop_types);
     }
+    $inline = $element['#inline_single_crop'] && count($crop_type_list) === 1;
     $element['crop_wrapper'] = [
-      '#type' => 'details',
-      '#title' => t('Adjust image cropping'),
+      '#type' => $inline ? 'container' : 'details',
       '#attributes' => [
         'class' => ['image-data__crop-wrapper'],
         'data-drupal-iwc' => 'wrapper',
       ],
-      '#open' => $element['#show_crop_area'],
       '#weight' => 100,
     ];
+    $preview_classes = ['crop-preview-wrapper'];
+    if (!$inline) {
+      $element['crop_wrapper']['#title'] = t('Adjust image cropping');
+      $element['crop_wrapper']['#open'] = $element['#show_crop_area'];
+      $list_id = \Drupal::service('uuid')->generate();
+      $preview_classes[] = $list_id;
+      $element['crop_wrapper'][$list_id] = [
+        '#type' => 'vertical_tabs',
+        '#parents' => [$list_id],
+      ];
+    }
 
     if ($element['#warn_multiple_usages']) {
       // Warn the user if the crop is used more than once.
@@ -100,14 +111,6 @@ class ImageCrop extends ImageWidgetCropImageCrop {
       }
     }
 
-    // Ensure that the ID of an element is unique.
-    $list_id = \Drupal::service('uuid')->generate();
-
-    $element['crop_wrapper'][$list_id] = [
-      '#type' => 'vertical_tabs',
-      '#parents' => [$list_id],
-    ];
-
     /** @var \Drupal\Core\Config\Entity\ConfigEntityStorage $crop_type_storage */
     $crop_type_storage = \Drupal::entityTypeManager()->getStorage('crop_type');
 
@@ -121,9 +124,7 @@ class ImageCrop extends ImageWidgetCropImageCrop {
         $ratio = $crop_type->getAspectRatio() ?: 'NaN';
         $title = self::isRequiredType($element, $type) ? t('@label (required)', ['@label' => $crop_type->label()]) : $crop_type->label();
         $element['crop_wrapper'][$type] = [
-          '#type' => 'details',
-          '#title' => $title,
-          '#group' => $list_id,
+          '#type' => $inline ? 'container' : 'details',
           '#attributes' => !$is_svg ? [
             'data-drupal-iwc' => 'type',
             'data-drupal-iwc-id' => $type,
@@ -137,11 +138,19 @@ class ImageCrop extends ImageWidgetCropImageCrop {
           ] : [],
         ];
 
-        // Generation of html List with image & crop information.
+        if ($inline) {
+          $element['crop_wrapper'][$type]['#attributes']['role'] = 'group';
+          $element['crop_wrapper'][$type]['#attributes']['aria-label'] = $title;
+        }
+        else {
+          $element['crop_wrapper'][$type]['#title'] = $title;
+          $element['crop_wrapper'][$type]['#group'] = $list_id;
+        }
+
         $element['crop_wrapper'][$type]['crop_container'] = [
           '#id' => $type,
           '#type' => 'container',
-          '#attributes' => ['class' => ['crop-preview-wrapper', $list_id]],
+          '#attributes' => ['class' => $preview_classes],
           '#weight' => -10,
         ];
 

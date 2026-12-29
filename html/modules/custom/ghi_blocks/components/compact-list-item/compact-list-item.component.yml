@@ -1,0 +1,19 @@
+$schema: https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json
+name: Compact list item
+status: stable
+props:
+  type: object
+  properties:
+    show_thumbnail:
+      title: Reserve space for a thumbnail
+      type: boolean
+    featured:
+      title: Highlight this item
+      type: boolean
+slots:
+  heading:
+    title: Linked title or document name
+  metadata:
+    title: Description, date or language options
+  thumbnail:
+    title: Decorative thumbnail

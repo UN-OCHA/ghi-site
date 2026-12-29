@@ -21,22 +21,31 @@ class ArticleCollectionTest extends UnitTestCase {
     $item->method('getCacheTags')->willReturn(['node_list:article']);
     $item->method('getLabel')->willReturn('Articles');
     $item->method('getRenderArray')->willReturn([
-      '#markup' => 'Article cards',
+      '#theme' => 'article_collection_cards',
+      '#articles' => [],
       '#cache' => ['tags' => ['node:1', 'hpc_content_module:document:2']],
     ]);
     $block = $this->getMockBuilder(ArticleCollection::class)
       ->disableOriginalConstructor()
       ->onlyMethods(['getBlockConfig', 'getBlockContext', 'getConfiguredItems', 'getItemTypePluginForColumn'])
       ->getMock();
-    $block->method('getBlockConfig')->willReturn([]);
+    $block->method('getBlockConfig')->willReturn([], ['display' => ['display_style' => 'two_columns']]);
     $block->method('getBlockContext')->willReturn([]);
     $block->method('getConfiguredItems')->willReturn([['id' => 'article_collection']]);
-    $block->method('getItemTypePluginForColumn')->willReturn($item);
+    $block->expects($this->exactly(2))->method('getItemTypePluginForColumn')
+      ->with(['id' => 'article_collection'], [])->willReturn($item);
 
     $build = $block->buildContent();
 
     $this->assertEqualsCanonicalizing(['node_list:article', 'node:1', 'hpc_content_module:document:2'], $build['#cache']['tags']);
     $this->assertSame('Articles', $build[0]['#tabs'][0]['title']['#markup']);
+    $this->assertSame('article_collection_cards', $build[0]['#tabs'][0]['items']['#theme']);
+
+    $compact = $block->buildContent();
+    $this->assertSame($build['#cache'], $compact['#cache']);
+    $tab = $compact[0]['#tabs'][0]['items'];
+    $this->assertSame('article_collection_cards__compact', $tab['#theme']);
+    $this->assertSame(['columns' => 2, 'show_thumbnails' => FALSE], $tab['#context']);
   }
 
 }
