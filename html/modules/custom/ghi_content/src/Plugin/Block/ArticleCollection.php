@@ -7,11 +7,12 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
-use Drupal\Core\Url;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
 use Drupal\ghi_blocks\Interfaces\MultiStepFormBlockInterface;
 use Drupal\ghi_blocks\Interfaces\OptionalTitleBlockInterface;
 use Drupal\ghi_blocks\Plugin\Block\GHIBlockBase;
+use Drupal\ghi_blocks\Traits\ListDisplayTrait;
 use Drupal\ghi_form_elements\Traits\ConfigurationContainerTrait;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
 use Drupal\link\Plugin\Field\FieldWidget\LinkWidget;
@@ -29,6 +30,7 @@ use Drupal\link\Plugin\Field\FieldWidget\LinkWidget;
 )]
 class ArticleCollection extends GHIBlockBase implements MultiStepFormBlockInterface, OptionalTitleBlockInterface {
 
+  use ListDisplayTrait;
   use ConfigurationContainerTrait;
 
   /**
@@ -81,7 +83,7 @@ class ArticleCollection extends GHIBlockBase implements MultiStepFormBlockInterf
         'title' => [
           '#markup' => $item_type->getLabel(),
         ],
-        'items' => $rendered,
+        'items' => $this->applyListDisplay($rendered, $conf['display'] ?? []),
       ];
     }
 
@@ -172,6 +174,7 @@ class ArticleCollection extends GHIBlockBase implements MultiStepFormBlockInterf
    * Form callback for the display configuration form.
    */
   public function displayForm(array $form, FormStateInterface $form_state) {
+    $form = $this->addCompactListSettings($form, $form_state);
     $form['publications_url'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Publications URL'),

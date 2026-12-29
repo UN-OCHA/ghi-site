@@ -52,8 +52,13 @@ function ghi_content_theme($existing, $type, $theme, $path) {
         'description' => NULL,
       ],
     ],
+    'article_collection_cards__compact' => [
+      'base hook' => 'article_collection_cards',
+      'template' => 'article-list--compact',
+    ],
     'article_collection_cards' => [
       'variables' => [
+        'context' => [],
         'articles' => [],
         'options' => [
           'alignment' => 'horizontal',
@@ -64,15 +69,25 @@ function ghi_content_theme($existing, $type, $theme, $path) {
       'file' => 'ghi_content.theme.inc',
       'template' => 'article-collection-cards',
     ],
+    'article_collection_table__compact' => [
+      'base hook' => 'article_collection_table',
+      'template' => 'article-list--compact',
+    ],
     'article_collection_table' => [
       'variables' => [
+        'context' => [],
         'articles' => [],
       ],
       'file' => 'ghi_content.theme.inc',
       'template' => 'article-collection-table',
     ],
+    'related_articles_cards__compact' => [
+      'base hook' => 'related_articles_cards',
+      'template' => 'article-list--compact',
+    ],
     'related_articles_cards' => [
       'variables' => [
+        'context' => [],
         'articles' => [],
       ],
       'file' => 'ghi_content.theme.inc',

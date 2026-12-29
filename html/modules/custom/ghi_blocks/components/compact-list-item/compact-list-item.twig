@@ -1,0 +1,19 @@
+<li{{ attributes.addClass('ghi-compact-list__item', featured ? 'ghi-compact-list__item--featured') }}>
+  {% if show_thumbnail %}
+    <div class="ghi-compact-list__thumbnail" aria-hidden="true">
+      {% if thumbnail %}
+        {{ thumbnail }}
+      {% else %}
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" focusable="false">
+          <path d="M5 2h9l5 5v15H5z M14 2v6h5 M8 12h8 M8 16h6"/>
+        </svg>
+      {% endif %}
+    </div>
+  {% endif %}
+  <div class="ghi-compact-list__content">
+    <div class="ghi-compact-list__title">{{ heading }}</div>
+    {% if metadata %}
+      <div class="ghi-compact-list__metadata">{{ metadata }}</div>
+    {% endif %}
+  </div>
+</li>

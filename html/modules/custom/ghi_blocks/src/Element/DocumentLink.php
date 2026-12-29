@@ -31,6 +31,23 @@ class DocumentLink extends FormElementBase {
   ];
 
   /**
+   * Returns enabled destinations keyed by language, in their configured order.
+   */
+  public static function getActiveFileDetails(array $document): array {
+    return array_filter(self::getFileDetails($document), static fn ($file) => !empty($file['target_url']) && empty($file['disabled']));
+  }
+
+  /**
+   * Older entries store a single English target directly on the document.
+   */
+  private static function getFileDetails(array $document): array {
+    if (empty($document['file_details']) && !empty($document['target_url'])) {
+      return ['English' => $document];
+    }
+    return $document['file_details'] ?? [];
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function getInfo() {
@@ -131,8 +148,9 @@ class DocumentLink extends FormElementBase {
       ],
     ];
 
+    $files = self::getFileDetails($element['#default_value'] ?? []);
     foreach (self::LANGUAGES as $key => $label) {
-      $details = $element['#default_value']['file_details'][$key] ?? NULL;
+      $details = $files[$key] ?? NULL;
       $element['file_details'][$key] = [];
       $element['file_details'][$key]['language'] = [
         '#markup' => $label,

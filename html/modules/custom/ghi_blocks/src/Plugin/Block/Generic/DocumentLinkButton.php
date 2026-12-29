@@ -4,8 +4,9 @@ namespace Drupal\ghi_blocks\Plugin\Block\Generic;
 
 use Drupal\Core\Block\Attribute\Block;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\ghi_blocks\Plugin\Block\GHIBlockBase;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\ghi_blocks\Element\DocumentLink;
+use Drupal\ghi_blocks\Plugin\Block\GHIBlockBase;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
 
 /**
@@ -32,14 +33,16 @@ class DocumentLinkButton extends GHIBlockBase {
 
     // Get the config.
     $conf = $this->getBlockConfig();
-    if (empty($conf['document'])) {
+    $document = $conf['document'] ?? [];
+    $document['file_details'] = DocumentLink::getActiveFileDetails($document);
+    if (!$document['file_details']) {
       return NULL;
     }
 
     return [
       '#theme' => 'document_link_button',
       '#button_label' => $conf['button_label'] ?: $this->t('Download report'),
-      '#document' => $conf['document'],
+      '#document' => $document,
     ];
   }
 
@@ -68,7 +71,7 @@ class DocumentLinkButton extends GHIBlockBase {
     ];
     $form['document'] = [
       '#type' => 'document_link',
-      '#default_value' => $this->getDefaultFormValueFromFormState($form_state, 'links'),
+      '#default_value' => $this->getDefaultFormValueFromFormState($form_state, 'document'),
       '#date' => FALSE,
     ];
     return $form;

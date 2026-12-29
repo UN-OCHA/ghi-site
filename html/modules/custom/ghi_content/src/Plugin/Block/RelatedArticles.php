@@ -3,11 +3,13 @@
 namespace Drupal\ghi_content\Plugin\Block;
 
 use Drupal\Core\Block\Attribute\Block;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\Context\EntityContextDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\ghi_blocks\Interfaces\MultiStepFormBlockInterface;
 use Drupal\ghi_blocks\Interfaces\OptionalTitleBlockInterface;
+use Drupal\ghi_blocks\Traits\ListDisplayTrait;
 use Drupal\ghi_content\Entity\Article;
 use Drupal\ghi_sections\Entity\SectionNodeInterface;
 use Drupal\hpc_common\Plugin\HPCBlockMetadata;
@@ -26,6 +28,7 @@ use Drupal\hpc_common\Traits\EntityHelperTrait;
 )]
 class RelatedArticles extends ContentBlockBase implements MultiStepFormBlockInterface, OptionalTitleBlockInterface {
 
+  use ListDisplayTrait;
   use EntityHelperTrait;
 
   /**
@@ -51,24 +54,43 @@ class RelatedArticles extends ContentBlockBase implements MultiStepFormBlockInte
    * {@inheritdoc}
    */
   public function buildContent() {
-    // Don't build this block during solr indexing.
-    if (PHP_SAPI == 'cli' || strpos($this->getCurrentUri(), '/batch') === 0) {
+    if ($this->isIndexingRequest()) {
       return;
     }
 
-    $articles = $this->getArticles(TRUE);
-    if (empty($articles)) {
-      // Nothing to show.
-      return NULL;
+    // The block caches entities before theme preprocessing. Include hidden
+    // articles so publishing one invalidates the cached selection.
+    $cache = new CacheableMetadata();
+    $articles = $this->getArticles();
+    foreach ($articles as $id => $article) {
+      $access = $article->access('view', NULL, TRUE);
+      $cache->addCacheableDependency($access);
+      if (!$access->isAllowed()) {
+        $cache->addCacheTags($article->getCacheTagsToInvalidate());
+        unset($articles[$id]);
+        continue;
+      }
+      $cache->addCacheableDependency($article);
     }
 
-    // Build the render array.
-    $build = [
+    $build = [];
+    $cache->applyTo($build);
+    if (empty($articles)) {
+      return $build;
+    }
+
+    return $this->applyListDisplay($build + [
       '#theme' => 'related_articles_cards',
       '#title' => $this->label(),
       '#articles' => $articles,
-    ];
-    return $build;
+    ], $this->getBlockConfig()['display'] ?? []);
+  }
+
+  /**
+   * Excludes related content from CLI and batch indexing.
+   */
+  protected function isIndexingRequest(): bool {
+    return PHP_SAPI === 'cli' || str_starts_with($this->getCurrentUri(), '/batch');
   }
 
   /**
@@ -118,44 +140,29 @@ class RelatedArticles extends ContentBlockBase implements MultiStepFormBlockInte
    * Form callback for the display configuration form.
    */
   public function displayForm(array $form, FormStateInterface $form_state) {
-    return $form;
+    return $this->addCompactListSettings($form, $form_state);
   }
 
   /**
-   * Get the articles that this block should display.
+   * Get the configured articles in section context before checking access.
    *
    * @return \Drupal\ghi_content\Entity\Article[]
    *   An array of entity objects indexed by their ids.
    */
-  private function getArticles($check_access = FALSE) {
+  protected function getArticles(): array {
     $conf = $this->getBlockConfig();
     $entity_keys = $conf['articles']['article_select']['entity_ids'] ?? [];
-    /** @var \Drupal\ghi_content\Entity\Article[] $articles */
-    $articles = self::loadEntitiesByCompositeIds($entity_keys);
-    // Articles are now keyed like this: [entity_type_id:entity_id]. Let's
-    // re-key them by the entity id.
-    $articles = array_reduce($articles, function ($result, $entity) {
-      $result[$entity->id()] = $entity;
-      return $result;
-    }, []);
-    // Exclude the current article node if any.
     $node = $this->getPageNode();
-    if ($node && $node instanceof Article && array_key_exists($node->id(), $articles)) {
-      unset($articles[$node->id()]);
-    }
-    // And add the section context if available.
     $section = $this->getCurrentBaseEntity();
-    if ($section instanceof SectionNodeInterface) {
-      foreach ($articles as $article) {
-        if ($article->isPartOfSection($section)) {
-          $article->setContextNode($section);
-        }
+    $articles = [];
+    foreach (self::loadEntitiesByCompositeIds($entity_keys) as $article) {
+      if (!$article instanceof Article || $article->id() == $node?->id()) {
+        continue;
       }
-    }
-    if ($check_access) {
-      $articles = array_filter($articles, function (Article $article) {
-        return $article->access();
-      });
+      if ($section instanceof SectionNodeInterface && $article->isPartOfSection($section)) {
+        $article->setContextNode($section);
+      }
+      $articles[$article->id()] = $article;
     }
     return $articles;
   }

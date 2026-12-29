@@ -3,14 +3,12 @@
 namespace Drupal\ghi_blocks\Plugin\ConfigurationContainerItem;
 
 use Drupal\Component\Utility\NestedArray;
-use Drupal\Component\Utility\Unicode;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Element\RenderElementBase;
 use Drupal\Core\Render\Element\VerticalTabs;
-use Drupal\Core\Render\Markup;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\file\Entity\File;
 use Drupal\file\FileInterface;
+use Drupal\ghi_blocks\Traits\LinkImageTrait;
 use Drupal\ghi_blocks\Traits\VerticalTabsTrait;
 use Drupal\ghi_form_elements\Attribute\ConfigurationContainerItem;
 use Drupal\ghi_form_elements\ConfigurationContainerItemPluginBase;
@@ -29,16 +27,12 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 class Link extends ConfigurationContainerItemPluginBase {
 
   use CustomLinkTrait;
+  use LinkImageTrait;
   use VerticalTabsTrait;
 
   const TITLE_MAX_LENGTH = 150;
   const DESCRIPTION_MAX_LENGTH = 250;
   const THUMBNAIL_DIRECTORY = 'public://content-panes/link-images/';
-  // Also allows 'paper_size' but this has been deactivated for the moment,
-  // see https://humanitarian.atlassian.net/browse/HPC-9391.
-  const CROP_TYPES = ['16x9'];
-  const CROP_THUMBNAIL_STYLE = 'crop_thumbnail_2x';
-  const RESPONSIVE_IMAGE_STYLE = 'card_hero';
 
   /**
    * The date formatter service.
@@ -46,13 +40,6 @@ class Link extends ConfigurationContainerItemPluginBase {
    * @var \Drupal\Core\Datetime\DateFormatterInterface
    */
   public $dateFormatter;
-
-  /**
-   * The hero image widget crop manager.
-   *
-   * @var \Drupal\ghi_image\CropManager
-   */
-  public $cropManager;
 
   /**
    * The embargoed access manager service.
@@ -160,73 +147,13 @@ class Link extends ConfigurationContainerItemPluginBase {
       '#tree' => TRUE,
       '#group' => 'tabs',
     ];
-    $element['image']['image'] = [
-      '#type' => 'managed_file',
-      '#upload_location' => self::THUMBNAIL_DIRECTORY,
-      '#upload_validators' => [
-        'FileExtension' => ['extensions' => 'jpg jpeg png gif'],
-      ],
-      '#default_value' => $this->config['image']['image'] ?? NULL,
-      // Add properties needed by value() and process() methods.
-      '#field_name' => $this->t('Image'),
-    ];
-    $image_selector = FormElementHelper::getStateSelector($element, ['image', 'image', 'fids']);
-
-    // Also allows to define the crop type but this has been deactivated for
-    // the moment, see https://humanitarian.atlassian.net/browse/HPC-9391.
-    // phpcs:disable
-    // $crop_type_options = [];
-    // foreach (self::CROP_TYPES as $crop_type) {
-    //   $crop_type_options[$crop_type] = $this->entityTypeManager->getStorage('crop_type')->load($crop_type)->label();
-    // }
-    // $element['image']['image']['crop_type'] = [
-    //   '#type' => 'select',
-    //   '#title' => $this->t('Display'),
-    //   '#options' => $crop_type_options,
-    //   '#default_value' => $this->config['image']['crop_type'] ?? NULL,
-    //   '#weight' => 5,
-    //   '#wrapper_attributes' => [
-    //     'style' => 'width: 100%;',
-    //   ],
-    //   '#states' => [
-    //     'visible' => [
-    //       ':input[name="' . $image_selector . '"]' => ['empty' => FALSE],
-    //     ],
-    //   ],
-    // ];
-    // phpcs:enable
-    $element['image']['image']['crop_type'] = [
-      '#type' => 'hidden',
+    $element['image']['image'] = $this->buildImageUpload(self::THUMBNAIL_DIRECTORY, $this->config['image']['image'] ?? []);
+    $element['image']['image']['#field_name'] = $this->t('Image');
+    // Existing links can still have a paper_size crop, but the selector was
+    // disabled in HPC-9391. New submissions use the 16:9 crop.
+    $element['image']['crop_type'] = [
+      '#type' => 'value',
       '#value' => self::CROP_TYPES[0],
-    ];
-
-    // Note: We nest the image crop inside the image widget so that it get's
-    // updated together with the image widget when file operations are done
-    // (upload, remove), even though this leads to problems. Specifically, the
-    // image widget sets the fid as the only item inside the submitted values
-    // of the widget, so all the crop information is lost. It's still available
-    // in the user input and we can retrieve it from there in
-    // self::validateElement().
-    $user_input = $form_state->getUserInput();
-    $file_id = NULL;
-    if (!empty(NestedArray::keyExists($user_input, $element['#parents']))) {
-      $file_id = $form_state->get('image_fid');
-    }
-    $element['image']['image']['image_crop'] = [
-      '#type' => 'ghi_image_crop',
-      '#file' => $this->loadFile($file_id),
-      '#crop_type_list' => self::CROP_TYPES,
-      '#crop_preview_image_style' => self::CROP_THUMBNAIL_STYLE,
-      '#show_default_crop' => TRUE,
-      '#show_crop_area' => TRUE,
-      '#warn_mupltiple_usages' => TRUE,
-      '#default_value' => $this->config['image']['image_crop'] ?? NULL,
-      '#states' => [
-        'visible' => [
-          ':input[name="' . $image_selector . '"]' => ['empty' => FALSE],
-        ],
-      ],
-      '#weight' => 100,
     ];
 
     $element['#element_validate'] = [
@@ -253,21 +180,6 @@ class Link extends ConfigurationContainerItemPluginBase {
    *   The complete form that contains the element.
    */
   public static function validateElement(&$element, FormStateInterface $form_state, &$complete_form) {
-    // Get the image fid and store it in the form state.
-    $file_id = $form_state->getValue($element['#parents'])['image']['image'][0] ?? NULL;
-    $form_state->set('image_fid', $file_id);
-
-    // Extract the cropping information from the user input.
-    $user_input = $form_state->getUserInput();
-    $crop_type = NestedArray::getValue($user_input, array_merge($element['#parents'], ['image', 'image', 'crop_type']));
-    $form_state->setValue(array_merge($element['#parents'], ['image', 'crop_type']), $crop_type);
-
-    $image_crop = NestedArray::getValue($user_input, array_merge($element['#parents'], ['image', 'image', 'image_crop']));
-    if ($file_id && $file = File::load($file_id)) {
-      $image_crop['file-uri'] = $file->getFileUri();
-    }
-    $form_state->setValue(array_merge($element['#parents'], ['image', 'image_crop']), $image_crop);
-
     // @todo This repeats logic from
     // \Drupal\ghi_form_elements\Element\CustomLink::elementValidate().
     $link_config = NestedArray::getValue($form_state->getValue($element['#parents']), ['link', 'link']) ?? [];
@@ -287,16 +199,7 @@ class Link extends ConfigurationContainerItemPluginBase {
    * {@inheritdoc}
    */
   public function submitForm(array $values, $mode) {
-    if (!in_array($mode, ['add_item', 'edit_item'])) {
-      return;
-    }
-    $file_uri = $values['image']['image_crop']['file-uri'] ?? NULL;
-    if (!$file_uri) {
-      return;
-    }
-    foreach (self::CROP_TYPES as $crop_type) {
-      $this->cropManager->processCropSubmit($file_uri, $crop_type, $values['image']['image_crop']);
-    }
+    $this->submitImageCrop($values['image'] ?? [], $mode);
   }
 
   /**
@@ -308,24 +211,14 @@ class Link extends ConfigurationContainerItemPluginBase {
     if (!$link) {
       return [];
     }
-    $build = [
+    return [
       '#theme' => 'link_box',
-      '#title' => Unicode::truncate($this->config['label'], self::TITLE_MAX_LENGTH),
+      '#title' => $this->getLabel() ?? '',
       '#description' => $this->getDescription(),
       '#link' => $link->toRenderable(),
+      '#image_fid' => $this->getImageFileId(),
+      '#image_style' => ($this->config['image']['crop_type'] ?? NULL) === 'paper_size' ? 'paper_size' : self::RESPONSIVE_IMAGE_STYLE,
     ];
-    if ($file = $this->getImageFile()) {
-      $image_style = 'card_hero';
-      if ($this->config['image']['crop_type'] == 'paper_size') {
-        $image_style = 'paper_size';
-      }
-      $build['#image'] = [
-        '#theme' => 'ghi_image',
-        '#responsive_image_style' => $this->entityTypeManager->getStorage('responsive_image_style')->load($image_style),
-        '#url' => $file->getFileUri(),
-      ];
-    }
-    return $build;
   }
 
   /**
@@ -369,7 +262,8 @@ class Link extends ConfigurationContainerItemPluginBase {
    *   The file entity object or NULL.
    */
   public function getImageFile(): ?FileInterface {
-    return $this->loadFile();
+    $file_id = $this->getImageFileId();
+    return $file_id ? $this->entityTypeManager->getStorage('file')->load($file_id) : NULL;
   }
 
   /**
@@ -379,12 +273,12 @@ class Link extends ConfigurationContainerItemPluginBase {
    *   A render array.
    */
   public function getImage(): ?array {
-    $file = $this->loadFile();
+    $file = $this->getImageFile();
     if (!$file) {
       return NULL;
     }
-    $image_style = '16x9_480';
-    if ($this->config['image']['crop_type'] == 'paper_size') {
+    $image_style = self::PREVIEW_IMAGE_STYLE;
+    if (($this->config['image']['crop_type'] ?? NULL) === 'paper_size') {
       $image_style = 'paper_size_480';
     }
     return [
@@ -400,19 +294,17 @@ class Link extends ConfigurationContainerItemPluginBase {
   }
 
   /**
-   * Get the description for the link.
-   *
-   * @return string|\Drupal\Component\Render\MarkupInterface
-   *   The description markup.
+   * Builds the description or date shared by the preview and public layouts.
    */
-  public function getDescription() {
-    if ($this->shouldDisplayDescription()) {
-      $description = $this->config['content']['description']['value'];
-      return Markup::create($description);
+  public function getDescription(): array {
+    if (!$this->shouldDisplayDescription()) {
+      return ['#plain_text' => $this->getFormattedDate() ?? ''];
     }
-    else {
-      return $this->getFormattedDate();
-    }
+    return [
+      '#type' => 'processed_text',
+      '#text' => $this->config['content']['description']['value'] ?? '',
+      '#format' => 'wysiwyg_simple',
+    ];
   }
 
   /**
@@ -437,21 +329,6 @@ class Link extends ConfigurationContainerItemPluginBase {
       return NULL;
     }
     return reset($this->config['image']['image']);
-  }
-
-  /**
-   * Load the associated file if any has been uploaded.
-   *
-   * @param int $file_id
-   *   The file id to load or NULL to load the configured file.
-   *
-   * @return \Drupal\file\FileInterface|null
-   *   The file entity object or NULL.
-   */
-  private function loadFile($file_id = NULL): ?FileInterface {
-    $file_id = $file_id ?? $this->getImageFileId();
-    $file = $file_id ? $this->entityTypeManager->getStorage('file')->load($file_id) : NULL;
-    return $file instanceof FileInterface ? $file : NULL;
   }
 
   /**
